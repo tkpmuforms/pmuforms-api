@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -143,5 +144,16 @@ export class UsersController {
   ) {
     const profile = await this.usersService.updateProfile(artistId, dto);
     return { profile };
+  }
+  
+  @Roles(UserRole.ARTIST)
+  @Delete('/:artistId')
+
+  async deleteArtist(
+    @Param('artistId') artistId: string,
+  ) {
+    await this.usersService.deleteArtist(artistId);
+
+    return { message: 'success' };
   }
 }
