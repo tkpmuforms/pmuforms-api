@@ -21,8 +21,12 @@ export const configSchema = z.object({
   BITLY_BASE_URL: z.string().url(),
   BITLY_TOKEN: z.string(),
 
-  // web client
+  // customer-facing web client (consent forms, appointment links in emails)
   CLIENT_BASE_URL: z.string().url(),
+
+  // artist dashboard, e.g. where Square sends the artist back after connecting.
+  // Not the same app as CLIENT_BASE_URL.
+  ARTIST_APP_URL: z.string().url().optional(),
 
   // email
   SMTP_HOST: z.string(),

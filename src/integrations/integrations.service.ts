@@ -71,20 +71,30 @@ export class IntegrationsService {
     };
   }
 
-  private clientUrl(path: string, params: Record<string, string>) {
-    const base = this.config.get('CLIENT_BASE_URL').replace(/\/+$/, '');
+  private getArtistAppUrl() {
+    const url = this.config.get('ARTIST_APP_URL');
+
+    if (!url) {
+      throw new ServiceUnavailableException('Integrations are not configured');
+    }
+
+    return url.replace(/\/+$/, '');
+  }
+
+  // the artist dashboard uses path-based routing, so no /#/ here
+  private artistAppUrl(path: string, params: Record<string, string>) {
     const query = new URLSearchParams(params).toString();
-    return `${base}/#${path}?${query}`;
+    return `${this.getArtistAppUrl()}${path}?${query}`;
   }
 
   private squareSuccessRedirect() {
-    return this.clientUrl('/integrations/square/mapping', {
+    return this.artistAppUrl('/integrations/square/mapping', {
       status: 'connected',
     });
   }
 
   private squareErrorRedirect(reason: string) {
-    return this.clientUrl('/integrations', {
+    return this.artistAppUrl('/integrations', {
       provider: IntegrationProvider.SQUARE,
       status: 'error',
       reason,
@@ -105,6 +115,8 @@ export class IntegrationsService {
   async getSquareConnectUrl(artistId: string) {
     this.squareService.assertConfigured();
     this.getCipher();
+    // fail before sending the artist to Square if we can't send them back
+    this.getArtistAppUrl();
 
     const state = await this.jwtService.signAsync(
       { sub: artistId, purpose: SQUARE_STATE_PURPOSE, nonce: randomUUID() },
