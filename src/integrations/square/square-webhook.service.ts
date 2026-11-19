@@ -334,9 +334,11 @@ export class SquareWebhookService {
 
   /**
    * Runs a Square call for this integration. Returns null when retrying
-   * cannot help: the record no longer exists (404), or Square rejected the
+   * cannot help: the record no longer exists (404), Square rejected the
    * token (401), in which case the integration is flagged so the artist
-   * sees the reconnect state.
+   * sees the reconnect state, or any other client error (e.g. 403, 406)
+   * that would fail identically on every redelivery. Timeouts (408), rate
+   * limits (429), 5xx and network failures are rethrown so Square retries.
    */
   private async callSquare<T>(
     integration: IntegrationDocument,
@@ -352,6 +354,19 @@ export class SquareWebhookService {
         integration.status = IntegrationStatus.ERROR;
         integration.lastError = error.message;
         await integration.save();
+        return null;
+      }
+      if (
+        error instanceof SquareApiError &&
+        error.status &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408 &&
+        error.status !== 429
+      ) {
+        this.logger.error(
+          `Square call for artist ${integration.artistId} failed with ${error.status} (${error.message}); not retrying`,
+        );
         return null;
       }
       throw error;

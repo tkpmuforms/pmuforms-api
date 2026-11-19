@@ -113,26 +113,44 @@ export class SquareService {
         ...config,
         headers: {
           'Square-Version': SQUARE_API_VERSION,
+          Accept: 'application/json',
           'Content-Type': 'application/json',
           ...(config.headers ?? {}),
         },
       });
       return res.data;
     } catch (error: any) {
-      const status: number | undefined = error?.response?.status;
-      const squareError = error?.response?.data?.errors?.[0];
+      const response = error?.response;
+      const status: number | undefined = response?.status;
+      const squareError = response?.data?.errors?.[0];
       const detail: string =
         squareError?.detail ??
         squareError?.code ??
-        error?.response?.data?.message ??
+        response?.data?.message ??
         error?.message ??
         'Square request failed';
 
+      // keep the raw body: non-standard errors (e.g. 406) carry no `errors`
+      const requestId: string | undefined =
+        response?.headers?.['square-request-id'] ??
+        response?.headers?.['x-request-id'];
+      const body = this.describeBody(response?.data);
+
       this.logger.error(
-        `Square request ${config.method ?? 'GET'} ${config.url} failed (${status ?? 'no response'}): ${detail}`,
+        `Square request ${config.method ?? 'GET'} ${config.url} failed (${status ?? 'no response'}): ${detail}` +
+          (requestId ? ` [request id ${requestId}]` : '') +
+          (body ? ` body=${body}` : ''),
       );
       throw new SquareApiError(detail, status);
     }
+  }
+
+  private describeBody(data: unknown) {
+    if (data === undefined || data === null || data === '') {
+      return '';
+    }
+    const text = typeof data === 'string' ? data : JSON.stringify(data);
+    return text.length > 500 ? `${text.slice(0, 500)}…` : text;
   }
 
   async exchangeCode(code: string) {

@@ -446,6 +446,30 @@ describe('SquareWebhookService', () => {
     await expect(deliver()).rejects.toBeInstanceOf(SquareApiError);
   });
 
+  it.each([403, 406])(
+    'acknowledges non-retryable %i errors instead of making Square retry',
+    async (status) => {
+      const { deliver, integration, squareService, appointmentsService } =
+        setup();
+      squareService.retrieveBooking.mockRejectedValue(
+        new SquareApiError('client error', status),
+      );
+
+      await expect(deliver()).resolves.toBeUndefined();
+      expect(integration.status).toBe(IntegrationStatus.CONNECTED);
+      expect(appointmentsService.bookAppointment).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([408, 429])('throws on %i so Square retries', async (status) => {
+    const { deliver, squareService } = setup();
+    squareService.retrieveBooking.mockRejectedValue(
+      new SquareApiError('try again', status),
+    );
+
+    await expect(deliver()).rejects.toBeInstanceOf(SquareApiError);
+  });
+
   it('rejects an invalid signature', async () => {
     const { service } = setup();
     const body = bookingEvent();
