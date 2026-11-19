@@ -40,6 +40,16 @@ export const configSchema = z.object({
 
   STRIPE_SECRET_KEY: z.string(),
   STRIPE_WEBHOOK_SECRET: z.string(),
+
+  // integrations (optional so the app still boots without them)
+  INTEGRATIONS_ENCRYPTION_KEY: z.string().optional(),
+  SQUARE_ENVIRONMENT: z.enum(['sandbox', 'production']).default('sandbox'),
+  SQUARE_APPLICATION_ID: z.string().optional(),
+  SQUARE_APPLICATION_SECRET: z.string().optional(),
+  // signature key of the webhook subscription in the Square developer console
+  SQUARE_WEBHOOK_SIGNATURE_KEY: z.string().optional(),
+  // only needed when the URL registered with Square differs from API_URL + /api/integrations/square/webhook
+  SQUARE_WEBHOOK_URL: z.string().url().optional(),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

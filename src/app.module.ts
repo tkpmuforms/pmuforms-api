@@ -22,6 +22,7 @@ import { SubscriptionModule } from './subscription/subscription.module';
 import { SubscriptionGuard } from './subscription/subscription.guard';
 import { RemindersModule } from './reminders/reminders.module';
 import { StripeModule } from './stripe/stripe.module';
+import { IntegrationsModule } from './integrations/integrations.module';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { StripeModule } from './stripe/stripe.module';
     SubscriptionModule,
     RemindersModule,
     StripeModule,
+    IntegrationsModule,
   ],
   controllers: [AppController],
   providers: [

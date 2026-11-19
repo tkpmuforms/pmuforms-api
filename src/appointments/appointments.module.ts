@@ -6,5 +6,6 @@ import { FormsService } from 'src/forms/forms.service';
 @Module({
   controllers: [AppointmentsController],
   providers: [AppointmentsService, FormsService],
+  exports: [AppointmentsService],
 })
 export class AppointmentsModule {}

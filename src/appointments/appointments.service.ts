@@ -109,7 +109,12 @@ export class AppointmentsService {
     artistId: string,
     customerIdd: string,
     services: number[],
-    options?: { customerId?: string; notifyCustomer?: boolean },
+    options?: {
+      customerId?: string;
+      notifyCustomer?: boolean;
+      // provider booking this appointment was imported from
+      source?: { provider: string; bookingId: string };
+    },
   ) {
     // check if artist and customer have relationship
     const customerId = options?.customerId ?? customerIdd;
@@ -159,6 +164,12 @@ export class AppointmentsService {
       customerId,
       services: servicesForAppointment,
       id: randomUUID(),
+      ...(options?.source
+        ? {
+            externalProvider: options.source.provider,
+            externalBookingId: options.source.bookingId,
+          }
+        : {}),
     });
 
     const { forms } = await this.formsService.getFormTemplatesForAppointment(
@@ -183,7 +194,7 @@ export class AppointmentsService {
     appointment.formsToFillCount = forms.length;
     await appointment.save();
 
-    if (options.notifyCustomer) {
+    if (options?.notifyCustomer) {
       this.notifyCustomerOfAppointment(appointment).catch((error) =>
         this.logger.error(
           ':: Unable to notify customer of appointemnt ::',

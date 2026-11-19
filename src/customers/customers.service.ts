@@ -506,6 +506,50 @@ export class CustomersService {
     return customer;
   }
 
+  /**
+   * Same account setup as createCustomer, but returns the existing client
+   * instead of failing when they already belong to this artist. Used when
+   * importing bookings from a connected provider.
+   */
+  async findOrCreateCustomerForArtist(
+    artistId: string,
+    details: { email: string; name: string; phone?: string },
+  ) {
+    const email = details.email.trim().toLowerCase();
+
+    let firebaseUser = await this.firebaseService.getUserByEmail(email);
+    if (!firebaseUser) {
+      firebaseUser = await this.firebaseService.createUser({
+        email,
+        displayName: details.name,
+      });
+    }
+
+    let customer = await this.customerModel.findOne({
+      $or: [{ id: firebaseUser.uid }, { email }, { email: details.email }],
+    });
+
+    if (!customer) {
+      customer = await this.customerModel.create({
+        id: firebaseUser.uid,
+        email,
+        name: details.name,
+        info: {
+          client_name: details.name,
+          cell_phone: details.phone ?? undefined,
+        },
+      });
+    }
+
+    await this.relationshipModel.findOneAndUpdate(
+      { artistId, customerId: customer.id },
+      { artistId, customerId: customer.id },
+      { upsert: true },
+    );
+
+    return customer;
+  }
+
   async getCustomerMetrics(artistId: string, customerId: string) {
     await this.checkRelationship({ artistId, customerId });
 

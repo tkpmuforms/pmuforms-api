@@ -6,5 +6,6 @@ import { FirebaseService } from 'src/firebase/firebase.service';
 @Module({
   controllers: [CustomersController],
   providers: [CustomersService, FirebaseService],
+  exports: [CustomersService],
 })
 export class CustomersModule {}

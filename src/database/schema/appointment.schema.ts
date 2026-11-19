@@ -41,6 +41,14 @@ export class Appointment {
   @Prop()
   formsToFillCount: number;
 
+  // set when the appointment was imported from a connected provider, e.g. 'square'
+  @Prop()
+  externalProvider?: string;
+
+  // the provider's booking id, so a booking is never imported twice
+  @Prop()
+  externalBookingId?: string;
+
   serviceDetails: { id: number; service: string }[];
 
   artist: UserDocument;
@@ -49,6 +57,14 @@ export class Appointment {
 }
 
 export const AppointmentSchema = SchemaFactory.createForClass(Appointment);
+
+AppointmentSchema.index(
+  { artistId: 1, externalProvider: 1, externalBookingId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { externalBookingId: { $type: 'string' } },
+  },
+);
 
 AppointmentSchema.virtual('filledForms', {
   ref: 'filled-forms',

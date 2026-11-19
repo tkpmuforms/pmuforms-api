@@ -20,3 +20,16 @@ export enum SubscriptionPlan {
   WEEKLY_FULL_ACCESS = 'weekly_full_access',
   NONE = 'none',
 }
+
+export enum IntegrationProvider {
+  SQUARE = 'square',
+  SQUARESPACE = 'squarespace',
+  CALENDLY = 'calendly',
+  CAL_COM = 'cal.com',
+}
+
+export enum IntegrationStatus {
+  CONNECTED = 'connected',
+  DISCONNECTED = 'disconnected',
+  ERROR = 'error',
+}

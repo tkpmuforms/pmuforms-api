@@ -10,3 +10,4 @@ export * from './url.schema';
 export * from './message.schema';
 export * from './service.schema';
 export * from './reminder.schema';
+export * from './integration.schema';
