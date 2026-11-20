@@ -8,6 +8,9 @@ import { FirebaseService } from 'src/firebase/firebase.service';
 
 type EmailOptions = {
   from?: string;
+  // display name before the PMU Forms address, e.g. the artist's business
+  fromName?: string;
+  replyTo?: string;
   to: string;
   subject: string;
   message: string;
@@ -65,22 +68,25 @@ export class UtilsService {
 
   async sendEmail(options: EmailOptions) {
     try {
-      const transporter = this.createMailTransporter();
-      const from = `PMUForms <${this.config.get('SMTP_USERNAME')}>`;
-
-      // Define mail options
-      const mailOptions = {
-        from: options.from ?? from,
-        to: options.to,
-        subject: options.subject,
-        html: options.message,
-      };
-
-      // Send email
-      await transporter.sendMail(mailOptions);
+      await this.sendEmailOrThrow(options);
     } catch (error: any) {
       console.error({ error });
     }
+  }
+
+  /** Like sendEmail, but rejects when the email could not be sent. */
+  async sendEmailOrThrow(options: EmailOptions) {
+    const transporter = this.createMailTransporter();
+    const address = this.config.get('SMTP_USERNAME');
+    const name = (options.fromName ?? 'PMUForms').replace(/["<>\r\n]/g, '');
+
+    await transporter.sendMail({
+      from: options.from ?? `"${name}" <${address}>`,
+      replyTo: options.replyTo,
+      to: options.to,
+      subject: options.subject,
+      html: options.message,
+    });
   }
 
   async sendPushNotification(params: {

@@ -54,6 +54,21 @@ export const configSchema = z.object({
   STRIPE_SECRET_KEY: z.string(),
   STRIPE_WEBHOOK_SECRET: z.string(),
 
+  // OpenAI writes pre-care/aftercare emails and drafts pre-care forms. Without
+  // a key, emails fall back to the form text as written.
+  OPENAI_API_KEY: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().optional(),
+  ),
+  OPENAI_MODEL: z.string().default('gpt-4.1-mini'),
+
+  // automatic client emails (form nudges, pre-care). Off unless 'true' so a
+  // local or staging API pointed at real data never emails real clients.
+  CLIENT_MESSAGES_AUTOSEND: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+
   // integrations (optional so the app still boots without them)
   INTEGRATIONS_ENCRYPTION_KEY: z.string().optional(),
   SQUARE_ENVIRONMENT: z.enum(['sandbox', 'production']).default('sandbox'),

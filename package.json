@@ -17,7 +17,8 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "seed:pre-care": "ts-node -r tsconfig-paths/register src/scripts/seed-pre-care-templates.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.0.0",
@@ -28,6 +29,7 @@
     "@nestjs/mapped-types": "*",
     "@nestjs/mongoose": "^10.1.0",
     "@nestjs/platform-express": "^10.0.0",
+    "@nestjs/schedule": "^4.1.2",
     "@nestjs/terminus": "^10.2.3",
     "@nestjs/throttler": "^6.4.0",
     "@types/luxon": "^3.4.2",
@@ -40,6 +42,7 @@
     "luxon": "^3.5.0",
     "mongoose": "^8.9.5",
     "nodemailer": "^6.10.0",
+    "openai": "^4.104.0",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.1",
     "stripe": "^19.2.0",

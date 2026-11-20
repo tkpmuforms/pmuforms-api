@@ -12,3 +12,4 @@ export * from './service.schema';
 export * from './reminder.schema';
 export * from './integration.schema';
 export * from './form-link.schema';
+export * from './client-message.schema';

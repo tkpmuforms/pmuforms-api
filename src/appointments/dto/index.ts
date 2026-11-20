@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  MaxLength,
   Min,
 } from 'class-validator';
 
@@ -26,6 +27,12 @@ export class BookAnApppointmentAsCustomerDto {
   @Type(() => Number)
   @IsInt({ each: true })
   services: number[];
+
+  // the booker's IANA zone, e.g. 'America/New_York'; invalid zones are ignored
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timeZone?: string;
 }
 export class BookAnApppointmentAsArtistDto {
   @IsNotEmpty()
@@ -42,6 +49,12 @@ export class BookAnApppointmentAsArtistDto {
   @Type(() => Number)
   @IsInt({ each: true })
   services: number[];
+
+  // the booker's IANA zone, e.g. 'America/New_York'; invalid zones are ignored
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  timeZone?: string;
 }
 
 export class PaginationParamsDto {

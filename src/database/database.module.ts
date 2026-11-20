@@ -3,6 +3,7 @@ import { Global, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
   AppointmentSchema,
+  ClientMessageSchema,
   CustomerSchema,
   FilledFormSchema,
   FormLinkSchema,
@@ -42,6 +43,7 @@ import { AppConfigModule } from 'src/config/config.module';
       { name: 'reminders', schema: ReminderSchema },
       { name: 'integrations', schema: IntegrationSchema },
       { name: 'form-links', schema: FormLinkSchema },
+      { name: 'client-messages', schema: ClientMessageSchema },
     ]),
   ],
   exports: [MongooseModule],

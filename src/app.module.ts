@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -24,6 +25,7 @@ import { RemindersModule } from './reminders/reminders.module';
 import { StripeModule } from './stripe/stripe.module';
 import { IntegrationsModule } from './integrations/integrations.module';
 import { FormLinksModule } from './form-links/form-links.module';
+import { ClientMessagesModule } from './client-messages/client-messages.module';
 
 @Module({
   imports: [
@@ -37,6 +39,7 @@ import { FormLinksModule } from './form-links/form-links.module';
       ],
     }),
     EventEmitterModule.forRoot(),
+    ScheduleModule.forRoot(),
     AuthModule,
     HealthcheckModule,
     AppConfigModule,
@@ -54,6 +57,7 @@ import { FormLinksModule } from './form-links/form-links.module';
     StripeModule,
     IntegrationsModule,
     FormLinksModule,
+    ClientMessagesModule,
   ],
   controllers: [AppController],
   providers: [

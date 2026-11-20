@@ -16,12 +16,13 @@ import {
 } from 'src/database/schema';
 import { EditAppointmentDto, PaginationParamsDto } from './dto';
 import { paginationMetaGenerator } from 'src/utils';
-import { DateTime } from 'luxon';
+import { DateTime, IANAZone } from 'luxon';
 import { FormsService } from 'src/forms/forms.service';
 import { FilledFormStatus } from 'src/enums';
 import { UtilsService } from 'src/utils/utils.service';
 import { AppConfigService } from 'src/config/config.service';
 import { FormLinkIssuer } from 'src/form-links/form-link-issuer.service';
+import { ClientNotesLogService } from 'src/client-messages/client-notes-log.service';
 
 @Injectable()
 export class AppointmentsService {
@@ -32,6 +33,7 @@ export class AppointmentsService {
     private readonly formsService: FormsService,
     private readonly config: AppConfigService,
     private readonly formLinkIssuer: FormLinkIssuer,
+    private readonly notesLog: ClientNotesLogService,
     @InjectModel('appointments')
     private appointmentModel: Model<AppointmentDocument>,
     @InjectModel('relationships')
@@ -115,6 +117,8 @@ export class AppointmentsService {
       notifyCustomer?: boolean;
       // provider booking this appointment was imported from
       source?: { provider: string; bookingId: string };
+      // booker's IANA zone, so automatic client emails go out in the daytime
+      timeZone?: string;
     },
   ) {
     // check if artist and customer have relationship
@@ -164,6 +168,9 @@ export class AppointmentsService {
       customerId,
       services: servicesForAppointment,
       id: randomUUID(),
+      ...(options?.timeZone && IANAZone.isValidZone(options.timeZone)
+        ? { timeZone: options.timeZone }
+        : {}),
       ...(options?.source
         ? {
             externalProvider: options.source.provider,
@@ -273,10 +280,8 @@ export class AppointmentsService {
                 </a>
               </p>`;
 
-    await this.utilsService.sendEmail({
-      to: appointmentDoc.customer.email,
-      subject: 'Complete Your Appointment Forms for your next PMU Service',
-      message: `<body>
+    const subject = 'Complete Your Appointment Forms for your next PMU Service';
+    const html = `<body>
         <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="max-width:600px;margin:32px auto;background:#ffffff;border-radius:8px;box-shadow:0 6px 18px rgba(17,24,39,0.08);overflow:hidden;">
           <tr>
             <td style="padding:24px 28px;">
@@ -316,7 +321,23 @@ export class AppointmentsService {
             </td>
           </tr>
         </table>
-      </body>`,
+      </body>`;
+
+    await this.utilsService.sendEmailOrThrow({
+      to: appointmentDoc.customer.email,
+      subject,
+      message: html,
+    });
+
+    // the client's notes keep a record of every email sent to them
+    await this.notesLog.logEmail({
+      artistId: appointmentDoc.artistId,
+      customerId: appointmentDoc.customerId,
+      appointmentId: appointmentDoc.id,
+      to: appointmentDoc.customer.email,
+      subject,
+      html,
+      messageType: 'booking',
     });
   }
 

@@ -25,7 +25,7 @@ import {
 } from './dto';
 import { randomUUID } from 'node:crypto';
 import { FirebaseService } from 'src/firebase/firebase.service';
-import { FilledFormStatus } from 'src/enums';
+import { FilledFormStatus, NoteKind } from 'src/enums';
 import { UserRecord } from 'firebase-admin/auth';
 
 @Injectable()
@@ -169,6 +169,7 @@ export class CustomersService {
       date: new Date(),
       note: dto?.note || '',
       artistId,
+      kind: NoteKind.NOTE,
     };
 
     if (!newNote.note && !newNote.imageUrl) {
@@ -206,6 +207,13 @@ export class CustomersService {
 
     if (customer.notes[noteIndex].artistId !== artistId) {
       throw new ForbiddenException(`you are not authorized to edit this note`);
+    }
+
+    // emails and client photos are a record of what happened
+    if ((customer.notes[noteIndex].kind ?? NoteKind.NOTE) !== NoteKind.NOTE) {
+      throw new ForbiddenException(
+        `this note is a record of communication with the client and can't be changed`,
+      );
     }
 
     if (dto?.imageUrl) {
@@ -249,6 +257,13 @@ export class CustomersService {
 
     if (customer.notes[noteIndex].artistId !== artistId) {
       throw new ForbiddenException(`you are not authorized to edit this note`);
+    }
+
+    // emails and client photos are a record of what happened
+    if ((customer.notes[noteIndex].kind ?? NoteKind.NOTE) !== NoteKind.NOTE) {
+      throw new ForbiddenException(
+        `this note is a record of communication with the client and can't be changed`,
+      );
     }
 
     const deletedNote = customer.notes.splice(noteIndex, 1);

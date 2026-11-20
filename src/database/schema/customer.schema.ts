@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
+import { NoteKind } from 'src/enums';
 
 export type CustomerDocument = HydratedDocument<Customer>;
 
@@ -69,6 +70,29 @@ export class Note {
 
   @Prop()
   artistId: string;
+
+  // unset on notes written before kinds existed, which are artist notes
+  @Prop({ enum: Object.values(NoteKind) })
+  kind?: NoteKind;
+
+  // the appointment an email or client photo was about
+  @Prop()
+  appointmentId?: string;
+
+  // emails: subject line and which message it was, e.g. 'aftercare'
+  @Prop()
+  subject?: string;
+
+  @Prop()
+  messageType?: string;
+
+  // scheduled emails: the client-messages row (to cancel it) and when it
+  // goes out
+  @Prop()
+  messageId?: string;
+
+  @Prop()
+  sendAt?: Date;
 }
 
 export const NoteSchema = SchemaFactory.createForClass(Note);

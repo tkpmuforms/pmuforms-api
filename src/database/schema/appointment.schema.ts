@@ -41,6 +41,15 @@ export class Appointment {
   @Prop()
   formsToFillCount: number;
 
+  // set when the artist marks the procedure done (sends aftercare)
+  @Prop({ type: Date })
+  completedAt?: Date;
+
+  // IANA zone of whoever booked it, e.g. 'America/New_York', so automatic
+  // client emails go out at a sensible local hour
+  @Prop()
+  timeZone?: string;
+
   // set when the appointment was imported from a connected provider, e.g. 'square'
   @Prop()
   externalProvider?: string;
@@ -48,6 +57,10 @@ export class Appointment {
   // the provider's booking id, so a booking is never imported twice
   @Prop()
   externalBookingId?: string;
+
+  createdAt: Date;
+
+  updatedAt: Date;
 
   serviceDetails: { id: number; service: string }[];
 

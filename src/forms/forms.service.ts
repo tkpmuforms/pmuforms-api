@@ -23,6 +23,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { OnEvent } from '@nestjs/event-emitter';
 import { FormTemplateDeletedEvent } from './forms.events';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { FormTemplateType } from 'src/enums';
 
 @Injectable()
 export class FormsService {
@@ -82,7 +83,16 @@ export class FormsService {
     return form;
   }
 
-  async getFormTemplatesForServices(artistId: string, services: number[]) {
+  /**
+   * The artist's current version of every form for these services. By
+   * default only forms the client fills out, so pre-care instructions are
+   * left out; pass `types` to ask for specific kinds instead.
+   */
+  async getFormTemplatesForServices(
+    artistId: string,
+    services: number[],
+    options?: { types?: FormTemplateType[] },
+  ) {
     const forms = await this.formTemplateModel.find({
       rootFormTemplateId: null,
       parentFormTemplateId: null,
@@ -90,6 +100,9 @@ export class FormsService {
       services: {
         $in: services,
       },
+      type: options?.types
+        ? { $in: options.types }
+        : { $ne: FormTemplateType.PRE_CARE },
     });
 
     const validForms = [];

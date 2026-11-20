@@ -72,6 +72,7 @@ export class AppointmentsController {
       dto.artistId,
       customer.id,
       dto.services,
+      { timeZone: dto.timeZone },
     );
 
     return { appointment };
@@ -89,7 +90,7 @@ export class AppointmentsController {
       artist.userId,
       dto.customerId,
       dto.services,
-      { notifyCustomer: notifyCustomerQ === '1' },
+      { notifyCustomer: notifyCustomerQ === '1', timeZone: dto.timeZone },
     );
 
     return { appointment };
