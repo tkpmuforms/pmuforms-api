@@ -23,6 +23,7 @@ import { SubscriptionGuard } from './subscription/subscription.guard';
 import { RemindersModule } from './reminders/reminders.module';
 import { StripeModule } from './stripe/stripe.module';
 import { IntegrationsModule } from './integrations/integrations.module';
+import { FormLinksModule } from './form-links/form-links.module';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { IntegrationsModule } from './integrations/integrations.module';
     RemindersModule,
     StripeModule,
     IntegrationsModule,
+    FormLinksModule,
   ],
   controllers: [AppController],
   providers: [

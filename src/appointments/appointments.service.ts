@@ -21,6 +21,7 @@ import { FormsService } from 'src/forms/forms.service';
 import { FilledFormStatus } from 'src/enums';
 import { UtilsService } from 'src/utils/utils.service';
 import { AppConfigService } from 'src/config/config.service';
+import { FormLinkIssuer } from 'src/form-links/form-link-issuer.service';
 
 @Injectable()
 export class AppointmentsService {
@@ -30,6 +31,7 @@ export class AppointmentsService {
     private utilsService: UtilsService,
     private readonly formsService: FormsService,
     private readonly config: AppConfigService,
+    private readonly formLinkIssuer: FormLinkIssuer,
     @InjectModel('appointments')
     private appointmentModel: Model<AppointmentDocument>,
     @InjectModel('relationships')
@@ -107,17 +109,15 @@ export class AppointmentsService {
   async bookAppointment(
     appointmentDate: Date,
     artistId: string,
-    customerIdd: string,
+    customerId: string,
     services: number[],
     options?: {
-      customerId?: string;
       notifyCustomer?: boolean;
       // provider booking this appointment was imported from
       source?: { provider: string; bookingId: string };
     },
   ) {
     // check if artist and customer have relationship
-    const customerId = options?.customerId ?? customerIdd;
     const relationship = await this.relationshipModel.findOne({
       customerId,
       artistId,
@@ -231,6 +231,48 @@ export class AppointmentsService {
       return;
     }
 
+    // no-login link (24 hours) as the main button; logging in still works
+    // after it expires. If the link can't be made, fall back to logging in.
+    const formLink = await this.formLinkIssuer
+      .issue({
+        appointmentId: appointmentDoc.id,
+        artistId: appointmentDoc.artistId,
+        customerId: appointmentDoc.customerId,
+      })
+      .catch((error) => {
+        this.logger.error(
+          ':: Unable to create form link for appointment email ::',
+          JSON.stringify({ error }),
+        );
+        return null;
+      });
+
+    const callToAction = formLink
+      ? `<p style="margin:20px 0 22px 0;font-size:16px;line-height:1.5;color:#111;">
+                To help us prepare and give you the best experience, we need you to complete a few quick forms before your appointment. No login needed, just tap the button below.
+              </p>
+
+              <p style="text-align:left;margin:0 0 12px 0;">
+                <!-- Button -->
+                <a href="${formLink.url}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:600;background:linear-gradient(180deg,#8e2d8e,#a654cd);color:#ffffff;box-shadow:0 6px 14px rgba(92,46,198,0.18);">
+                  👉 Fill Out My Forms
+                </a>
+              </p>
+
+              <p style="margin:0 0 26px 0;font-size:13px;line-height:1.5;color:#6b7280;">
+                This button works for 24 hours. After that, you can <a href="${appointmentUrl}" target="_blank" rel="noopener" style="color:#8e2d8e;">log in to your PMU Forms account</a> to fill out your forms, or ask your artist for a new link.
+              </p>`
+      : `<p style="margin:20px 0 22px 0;font-size:16px;line-height:1.5;color:#111;">
+                To help us prepare and give you the best experience, we need you to complete a few quick forms. Please log in to your PMU Forms dashboard to fill them out before your appointment.
+              </p>
+
+              <p style="text-align:left;margin:0 0 26px 0;">
+                <!-- Button -->
+                <a href="${appointmentUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:600;background:linear-gradient(180deg,#8e2d8e,#a654cd);color:#ffffff;box-shadow:0 6px 14px rgba(92,46,198,0.18);">
+                  👉 Login to Complete Forms
+                </a>
+              </p>`;
+
     await this.utilsService.sendEmail({
       to: appointmentDoc.customer.email,
       subject: 'Complete Your Appointment Forms for your next PMU Service',
@@ -260,16 +302,7 @@ export class AppointmentsService {
               </table>
 
               <!-- Call to action -->
-              <p style="margin:20px 0 22px 0;font-size:16px;line-height:1.5;color:#111;">
-                To help us prepare and give you the best experience, we need you to complete a few quick forms. Please log in to your PMU Forms dashboard to fill them out before your appointment.
-              </p>
-
-              <p style="text-align:left;margin:0 0 26px 0;">
-                <!-- Button -->
-                <a href="${appointmentUrl}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:600;background:linear-gradient(180deg,#8e2d8e,#a654cd);color:#ffffff;box-shadow:0 6px 14px rgba(92,46,198,0.18);">
-                  👉 Login to Complete Forms
-                </a>
-              </p>
+              ${callToAction}
 
               <!-- Closing -->
               <p style="margin:0 0 6px 0;font-size:15px;color:#111;">

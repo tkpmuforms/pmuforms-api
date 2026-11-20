@@ -66,14 +66,12 @@ export class AppointmentsController {
   async bookAppointmentAsCustomer(
     @Body() dto: BookAnApppointmentAsCustomerDto,
     @GetUser() customer: CustomerDocument,
-    @Query() options?: any,
   ) {
     const appointment = await this.appointmentsService.bookAppointment(
       dto.appointmentDate,
       dto.artistId,
       customer.id,
       dto.services,
-      options,
     );
 
     return { appointment };

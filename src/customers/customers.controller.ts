@@ -12,7 +12,7 @@ import {
 import { CustomersService } from './customers.service';
 import { CustomerDocument, UserDocument } from 'src/database/schema';
 import { UserRole } from 'src/enums';
-import { GetCurrentUserRole, GetUser, Roles } from 'src/auth/decorator';
+import { GetUser, Roles } from 'src/auth/decorator';
 import {
   CreateCustomerDto,
   CreateCustomerNoteDto,
@@ -28,52 +28,42 @@ import { UpdateSignatureUrlDto } from '../users/dto';
 export class CustomersController {
   constructor(private customerService: CustomersService) {}
 
-  @Roles(UserRole.ARTIST, UserRole.CUSTOMER)
+  // artist-only: artists act for clients through form links, never by
+  // logging into the customer app (see src/form-links)
+  @Roles(UserRole.ARTIST)
   @Get('/my-customers')
   async getMyCustomers(
-    @GetUser() user: UserDocument | CustomerDocument,
-    @GetCurrentUserRole() userRole: UserRole,
+    @GetUser() artist: UserDocument,
     @Query() options: GetMyCustomersQueryParamsDto,
   ) {
-    // userId- pk in artist collection
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-expect-error
-    const userId: string = UserRole.ARTIST === userRole ? user.userId : user.id;
     const { metadata, customers } =
-      await this.customerService.getArtistCustomers(userId, options);
+      await this.customerService.getArtistCustomers(artist.userId, options);
 
     return { metadata, customers };
   }
 
-  @Roles(UserRole.ARTIST, UserRole.CUSTOMER)
+  @Roles(UserRole.ARTIST)
   @Get('/my-customers/search')
   async searchMyCustomers(
-    @GetUser() user: UserDocument | CustomerDocument,
-    @GetCurrentUserRole() userRole: UserRole,
+    @GetUser() artist: UserDocument,
     @Query() query: SearchMyCustomersQueryParamsDto,
   ) {
-    // userId- pk in artist collection
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-expect-error
-    const userId: string = UserRole.ARTIST === userRole ? user.userId : user.id;
     const { metadata, customers } =
-      await this.customerService.searchMyCustomers(userId, query);
+      await this.customerService.searchMyCustomers(artist.userId, query);
 
     return { metadata, customers };
   }
 
-  @Roles(UserRole.CUSTOMER, UserRole.ARTIST)
+  @Roles(UserRole.ARTIST)
   @Post('/my-customers/create-customer')
   async createCustomer(
-    @GetUser() user: UserDocument | CustomerDocument,
+    @GetUser() artist: UserDocument,
     @Body() dto: CreateCustomerDto,
-    @GetCurrentUserRole() userRole: UserRole,
   ) {
-    // userId- pk in artist collection
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-expect-error
-    const userId: string = UserRole.ARTIST === userRole ? user.userId : user.id;
-    const customer = await this.customerService.createCustomer(userId, dto);
+    const customer = await this.customerService.createCustomer(
+      artist.userId,
+      dto,
+    );
 
     return { customer };
   }

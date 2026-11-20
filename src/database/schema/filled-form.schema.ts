@@ -34,6 +34,11 @@ export class FilledForm {
 
   @Prop({ default: false })
   isSkipped: boolean;
+
+  // set when the client submitted through an artist's form link rather than
+  // their own login; the link records which artist created it and when
+  @Prop()
+  formLinkId?: string;
 }
 
 export const FilledFormSchema = SchemaFactory.createForClass(FilledForm);

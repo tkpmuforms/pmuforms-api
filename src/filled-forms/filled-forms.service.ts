@@ -42,12 +42,11 @@ export class FilledFormsService {
 
   async submitForm(
     appointmentId: string,
-    customerIdd: string,
+    customerId: string,
     formTemplateId: string,
     formData: { [key: string]: any },
-    options?: { customerId?: string },
+    options?: { formLinkId?: string },
   ) {
-    const customerId = options?.customerId ?? customerIdd;
     const appointment = await this.appointmentModel.findOne({
       id: appointmentId,
       customerId,
@@ -103,6 +102,7 @@ export class FilledFormsService {
     }
 
     filledForm.data = formData;
+    filledForm.formLinkId = options?.formLinkId ?? undefined;
     // check if all required fields are completed
     const requiredFields = new Set<string>();
 

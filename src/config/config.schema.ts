@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+// `KEY=` in a .env file arrives as '', which should mean "not set"
+const optionalUrl = () =>
+  z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().url().optional(),
+  );
+
 export const configSchema = z.object({
   PORT: z
     .string()
@@ -26,7 +33,7 @@ export const configSchema = z.object({
 
   // artist dashboard, e.g. where Square sends the artist back after connecting.
   // Not the same app as CLIENT_BASE_URL.
-  ARTIST_APP_URL: z.string().url().optional(),
+  ARTIST_APP_URL: optionalUrl(),
 
   // email
   SMTP_HOST: z.string(),
@@ -37,6 +44,8 @@ export const configSchema = z.object({
   CONTACT_US_EMAIL: z.string(),
 
   FIREBASE_SERVICE_ACCOUNT_JSON: z.string(),
+  // defaults to <project_id>.appspot.com from the service account
+  FIREBASE_STORAGE_BUCKET: z.string().optional(),
 
   REVENUECAT_APP_ID: z.string(),
   REVENUECAT_API_KEY: z.string(),
@@ -53,7 +62,7 @@ export const configSchema = z.object({
   // signature key of the webhook subscription in the Square developer console
   SQUARE_WEBHOOK_SIGNATURE_KEY: z.string().optional(),
   // only needed when the URL registered with Square differs from API_URL + /api/integrations/square/webhook
-  SQUARE_WEBHOOK_URL: z.string().url().optional(),
+  SQUARE_WEBHOOK_URL: optionalUrl(),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

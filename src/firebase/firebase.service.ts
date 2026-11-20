@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import firebaseAdmin from 'firebase-admin';
+import { randomUUID } from 'node:crypto';
 import { getMessaging } from 'firebase-admin/messaging';
 import { FirebaseAuthError, getAuth } from 'firebase-admin/auth';
 import { AppConfigService } from 'src/config/config.service';
@@ -163,6 +164,47 @@ export class FirebaseService {
       console.error({ error });
       throw new InternalServerErrorException('Something went wrong');
     }
+  }
+
+  private getBucket() {
+    const configured = this.config.get('FIREBASE_STORAGE_BUCKET');
+    if (configured) {
+      return firebaseAdmin.storage().bucket(configured);
+    }
+
+    const { project_id: projectId } = JSON.parse(
+      this.config.get('FIREBASE_SERVICE_ACCOUNT_JSON'),
+    );
+    if (!projectId) {
+      throw new InternalServerErrorException('Storage is not configured');
+    }
+    return firebaseAdmin.storage().bucket(`${projectId}.appspot.com`);
+  }
+
+  /**
+   * Uploads a file and returns the same kind of long-lived download URL the
+   * client SDK's getDownloadURL() gives, so stored form data looks identical
+   * whether the upload came from the browser or from the API.
+   */
+  async uploadFile(params: {
+    path: string;
+    data: Buffer;
+    contentType: string;
+  }) {
+    const bucket = this.getBucket();
+    const downloadToken = randomUUID();
+
+    await bucket.file(params.path).save(params.data, {
+      resumable: false,
+      contentType: params.contentType,
+      metadata: {
+        metadata: { firebaseStorageDownloadTokens: downloadToken },
+      },
+    });
+
+    return `https://firebasestorage.googleapis.com/v0/b/${
+      bucket.name
+    }/o/${encodeURIComponent(params.path)}?alt=media&token=${downloadToken}`;
   }
 
   async deleteFileFromBucket(filePath: string) {
