@@ -113,7 +113,56 @@ export type SquareWebhookEvent = {
     id?: string;
     object?: {
       booking?: SquareBooking;
+      payment?: SquarePayment;
+      refund?: SquareRefund;
       [key: string]: unknown;
     };
   };
+};
+
+export type SquareLocation = {
+  id: string;
+  name?: string;
+  currency?: string;
+  country?: string;
+  status?: string;
+};
+
+export type SquarePaymentLink = {
+  id: string;
+  version?: number;
+  url: string;
+  long_url?: string;
+  order_id: string;
+  created_at?: string;
+};
+
+export type SquareOrder = {
+  id: string;
+  location_id?: string;
+  state?: 'OPEN' | 'COMPLETED' | 'CANCELED' | 'DRAFT';
+  total_money?: SquareMoney;
+  net_amount_due_money?: SquareMoney;
+  tenders?: { id?: string; payment_id?: string; amount_money?: SquareMoney }[];
+};
+
+export type SquarePayment = {
+  id: string;
+  status?: 'APPROVED' | 'PENDING' | 'COMPLETED' | 'CANCELED' | 'FAILED';
+  order_id?: string;
+  amount_money?: SquareMoney;
+  total_money?: SquareMoney;
+  refunded_money?: SquareMoney;
+  refund_ids?: string[];
+  receipt_url?: string;
+  created_at?: string;
+  updated_at?: string;
+};
+
+export type SquareRefund = {
+  id: string;
+  status?: 'PENDING' | 'COMPLETED' | 'REJECTED' | 'FAILED';
+  payment_id?: string;
+  order_id?: string;
+  amount_money?: SquareMoney;
 };

@@ -9,7 +9,11 @@ import {
   SquareBooking,
   SquareCatalogItem,
   SquareCustomer,
+  SquareLocation,
   SquareMerchant,
+  SquareOrder,
+  SquarePayment,
+  SquarePaymentLink,
   SquareSearchCatalogItemsResponse,
   SquareTokenResponse,
 } from './square.types';
@@ -20,6 +24,19 @@ export const SQUARE_OAUTH_SCOPES = [
   'APPOINTMENTS_READ',
   'APPOINTMENTS_ALL_READ',
   'CUSTOMERS_READ',
+  // payment links: create them, and read the order/payment to see they were paid
+  'ORDERS_READ',
+  'ORDERS_WRITE',
+  'PAYMENTS_READ',
+  'PAYMENTS_WRITE',
+];
+
+/** Scopes needed to take payments; artists connected before need to reconnect. */
+export const SQUARE_PAYMENT_SCOPES = [
+  'ORDERS_READ',
+  'ORDERS_WRITE',
+  'PAYMENTS_READ',
+  'PAYMENTS_WRITE',
 ];
 
 const SQUARE_API_VERSION = '2025-01-23';
@@ -243,6 +260,87 @@ export class SquareService {
     });
 
     return res.booking;
+  }
+
+  /** The seller's main location, where payment link sales are recorded. */
+  async getMainLocation(accessToken: string) {
+    const res = await this.request<{ location: SquareLocation }>({
+      method: 'GET',
+      url: '/v2/locations/main',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    return res.location;
+  }
+
+  /**
+   * Creates a Square-hosted checkout page for a fixed amount. Square
+   * returns the same link for a repeated idempotency key.
+   */
+  async createPaymentLink(
+    accessToken: string,
+    params: {
+      idempotencyKey: string;
+      locationId: string;
+      title: string;
+      amount: number;
+      currency: string;
+      paymentNote: string;
+      buyerEmail?: string;
+    },
+  ) {
+    const res = await this.request<{ payment_link: SquarePaymentLink }>({
+      method: 'POST',
+      url: '/v2/online-checkout/payment-links',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      data: {
+        idempotency_key: params.idempotencyKey,
+        quick_pay: {
+          name: params.title,
+          price_money: { amount: params.amount, currency: params.currency },
+          location_id: params.locationId,
+        },
+        payment_note: params.paymentNote,
+        checkout_options: {
+          allow_tipping: false,
+          ask_for_shipping_address: false,
+        },
+        ...(params.buyerEmail
+          ? { pre_populated_data: { buyer_email: params.buyerEmail } }
+          : {}),
+      },
+    });
+
+    return res.payment_link;
+  }
+
+  /** Deletes the link, which also cancels its order. */
+  async deletePaymentLink(accessToken: string, paymentLinkId: string) {
+    await this.request<unknown>({
+      method: 'DELETE',
+      url: `/v2/online-checkout/payment-links/${encodeURIComponent(paymentLinkId)}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+  }
+
+  async retrieveOrder(accessToken: string, orderId: string) {
+    const res = await this.request<{ order: SquareOrder }>({
+      method: 'GET',
+      url: `/v2/orders/${encodeURIComponent(orderId)}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    return res.order;
+  }
+
+  async retrievePayment(accessToken: string, paymentId: string) {
+    const res = await this.request<{ payment: SquarePayment }>({
+      method: 'GET',
+      url: `/v2/payments/${encodeURIComponent(paymentId)}`,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    return res.payment;
   }
 
   async retrieveCustomer(accessToken: string, customerId: string) {

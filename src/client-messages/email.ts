@@ -94,3 +94,22 @@ export const renderFormNudgeEmail = (params: {
     params.businessName,
   );
 };
+
+/** Asks a client to pay a deposit or balance through a Square payment link. */
+export const renderPaymentRequestEmail = (params: {
+  firstName: string;
+  businessName: string;
+  /** e.g. "deposit of $50.00" */
+  description: string;
+  appointmentDate: string;
+  note?: string;
+  url: string;
+}) =>
+  layout(
+    `<p style="margin:0 0 16px 0;font-size:16px;line-height:1.5;">Hi <strong>${escapeHtml(params.firstName)}</strong>,</p>
+     <p style="margin:0 0 16px 0;font-size:16px;line-height:1.5;">${escapeHtml(params.businessName)} has requested a ${escapeHtml(params.description)} for your appointment on ${escapeHtml(params.appointmentDate)}.</p>
+     ${params.note ? paragraphs(params.note, 'margin:0 0 16px 0;font-size:16px;line-height:1.5;') : ''}
+     <p style="margin:0 0 12px 0;"><a href="${escapeHtml(params.url)}" target="_blank" rel="noopener" style="${BUTTON_STYLE}">Pay securely with Square</a></p>
+     <p style="margin:0;font-size:13px;line-height:1.5;color:#6b7280;">Payment is handled by Square. Card details are never shared with PMU Forms or ${escapeHtml(params.businessName)}.</p>`,
+    params.businessName,
+  );

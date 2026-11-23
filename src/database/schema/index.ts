@@ -18,3 +18,4 @@ export * from './inventory-batch.schema';
 export * from './product-usage.schema';
 export * from './inventory-settings.schema';
 export * from './compliance-document.schema';
+export * from './payment-request.schema';

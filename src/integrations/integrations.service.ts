@@ -26,6 +26,7 @@ import {
 import { flattenSquareServices } from './square/square.mapper';
 import {
   SQUARE_OAUTH_SCOPES,
+  SQUARE_PAYMENT_SCOPES,
   SquareApiError,
   SquareService,
 } from './square/square.service';
@@ -76,6 +77,10 @@ export class IntegrationsService {
       externalAccountName: integration?.externalAccountName ?? null,
       connectedAt: integration?.connectedAt ?? null,
       lastError: integration?.lastError ?? null,
+      // false for connections made before payments existed: reconnect to grant them
+      paymentsEnabled: SQUARE_PAYMENT_SCOPES.every((scope) =>
+        (integration?.scopes ?? []).includes(scope),
+      ),
     };
   }
 
@@ -490,7 +495,7 @@ export class IntegrationsService {
    * Marks the connection as broken when Square rejects our credentials,
    * so the client can show the reconnect state.
    */
-  private async handleSquareError(
+  async handleSquareError(
     integration: IntegrationDocument,
     error: unknown,
     authFailureStatuses: number[],

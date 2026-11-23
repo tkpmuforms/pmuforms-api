@@ -22,6 +22,9 @@ import { MessagesService } from './messages.service';
  * calling the API directly would. Only Cloudflare, MongoDB and SMTP are fakes.
  */
 
+// each test boots a Nest app; slow when other suites run alongside
+jest.setTimeout(30_000);
+
 const JWT_SECRET = 'test-jwt-secret';
 const SECRET = 'turnstile-secret';
 

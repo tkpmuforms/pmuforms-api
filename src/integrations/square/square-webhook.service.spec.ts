@@ -126,6 +126,9 @@ function setup(
     updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
   };
   const userModel = { findOne: jest.fn().mockResolvedValue(artist) };
+  const paymentRequests = {
+    handleSquareEvent: jest.fn().mockResolvedValue(undefined),
+  };
 
   const service = new SquareWebhookService(
     config as any,
@@ -136,6 +139,7 @@ function setup(
     integrationModel as any,
     appointmentModel as any,
     userModel as any,
+    paymentRequests as any,
   );
 
   const deliver = (body = bookingEvent()) =>
@@ -150,6 +154,7 @@ function setup(
     customersService,
     integrationModel,
     appointmentModel,
+    paymentRequests,
   };
 }
 
@@ -434,6 +439,42 @@ describe('SquareWebhookService', () => {
     );
 
     await expect(deliver()).resolves.toBeUndefined();
+    expect(appointmentsService.bookAppointment).not.toHaveBeenCalled();
+  });
+
+  it('passes payment and refund events for an order to payment requests', async () => {
+    const { deliver, paymentRequests, appointmentsService } = setup();
+    const event = (type: string, object: object) =>
+      Buffer.from(
+        JSON.stringify({
+          merchant_id: 'MERCHANT_1',
+          type,
+          event_id: `evt-${type}`,
+          data: { type: type.split('.')[0], id: 'X', object },
+        }),
+      );
+
+    await deliver(
+      event('payment.updated', {
+        payment: { id: 'PAY_1', order_id: 'ORDER_1', status: 'COMPLETED' },
+      }),
+    );
+    await deliver(
+      event('refund.updated', {
+        refund: { id: 'REF_1', order_id: 'ORDER_1', status: 'COMPLETED' },
+      }),
+    );
+
+    expect(paymentRequests.handleSquareEvent).toHaveBeenNthCalledWith(
+      1,
+      'MERCHANT_1',
+      'ORDER_1',
+    );
+    expect(paymentRequests.handleSquareEvent).toHaveBeenNthCalledWith(
+      2,
+      'MERCHANT_1',
+      'ORDER_1',
+    );
     expect(appointmentsService.bookAppointment).not.toHaveBeenCalled();
   });
 

@@ -23,6 +23,7 @@ import {
   ProductUsageSchema,
   InventorySettingsSchema,
   ComplianceDocumentSchema,
+  PaymentRequestSchema,
 } from './schema';
 import { AppConfigService } from 'src/config/config.service';
 import { AppConfigModule } from 'src/config/config.module';
@@ -60,6 +61,7 @@ import { AppConfigModule } from 'src/config/config.module';
       { name: 'product-usages', schema: ProductUsageSchema },
       { name: 'inventory-settings', schema: InventorySettingsSchema },
       { name: 'compliance-documents', schema: ComplianceDocumentSchema },
+      { name: 'payment-requests', schema: PaymentRequestSchema },
     ]),
   ],
   exports: [MongooseModule],

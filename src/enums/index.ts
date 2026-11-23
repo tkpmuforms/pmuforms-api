@@ -136,3 +136,21 @@ export enum ProductUsageStatus {
   // the deduction was refused (e.g. not enough stock)
   FAILED = 'failed',
 }
+
+// ---------------------------------------------------------- payment requests
+
+export enum PaymentRequestKind {
+  DEPOSIT = 'deposit',
+  PAYMENT = 'payment',
+}
+
+export enum PaymentRequestStatus {
+  /** link is being created with Square; never shown to artists */
+  CREATING = 'creating',
+  /** link sent, waiting for the client to pay */
+  PENDING = 'pending',
+  PAID = 'paid',
+  /** paid, then refunded in full from Square */
+  REFUNDED = 'refunded',
+  CANCELED = 'canceled',
+}

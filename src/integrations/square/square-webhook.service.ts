@@ -17,12 +17,20 @@ import {
 } from 'src/database/schema';
 import { IntegrationProvider, IntegrationStatus } from 'src/enums';
 import { IntegrationsService } from '../integrations.service';
+import { PaymentRequestsService } from '../payments/payment-requests.service';
 import { isValidSquareSignature } from './square-webhook.signature';
 import { SquareApiError, SquareService } from './square.service';
 import { SquareCustomer, SquareWebhookEvent } from './square.types';
 
 const BOOKING_EVENTS = ['booking.created', 'booking.updated'];
 const REVOKED_EVENT = 'oauth.authorization.revoked';
+// payments on our payment links (subscribe to these in the Square app's webhook settings)
+const PAYMENT_EVENTS = [
+  'payment.created',
+  'payment.updated',
+  'refund.created',
+  'refund.updated',
+];
 // manual booking rejects dates older than this too
 const MAX_PAST_MS = 24 * 60 * 60 * 1000;
 
@@ -42,6 +50,7 @@ export class SquareWebhookService {
     private readonly appointmentModel: Model<AppointmentDocument>,
     @InjectModel('users')
     private readonly userModel: Model<UserDocument>,
+    private readonly paymentRequests: PaymentRequestsService,
   ) {}
 
   /**
@@ -85,6 +94,15 @@ export class SquareWebhookService {
       await this.handleBookingEvent(event);
     } else if (event.type === REVOKED_EVENT) {
       await this.handleAuthorizationRevoked(event);
+    } else if (PAYMENT_EVENTS.includes(event.type)) {
+      const object = event.data?.object;
+      const orderId = object?.payment?.order_id ?? object?.refund?.order_id;
+      if (orderId) {
+        await this.paymentRequests.handleSquareEvent(
+          event.merchant_id,
+          orderId,
+        );
+      }
     } else {
       this.logger.log(`Unhandled Square event type: ${event.type}`);
     }
