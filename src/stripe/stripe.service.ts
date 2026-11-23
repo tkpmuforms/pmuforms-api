@@ -280,6 +280,58 @@ export class StripeService {
     }
   }
 
+  /**
+   * The coupon a referred artist gets on their first web subscription:
+   * a fixed amount off once (so a yearly plan isn't a free year). Created the
+   * first time it's needed; the id includes the amount so changing
+   * REFERRAL_REWARD_CENTS makes a new coupon instead of editing the old one.
+   */
+  async ensureReferralCoupon(amountCents: number): Promise<string> {
+    const id = `pmuforms-referral-${amountCents}`;
+    try {
+      const existing = await this.stripe.coupons.retrieve(id);
+      if (existing?.valid) return existing.id;
+    } catch (error: unknown) {
+      if ((error as any)?.code !== 'resource_missing') {
+        this.logger.error(`Error reading referral coupon: ${error}`);
+        throw error;
+      }
+    }
+    const coupon = await this.stripe.coupons.create(
+      {
+        id,
+        amount_off: amountCents,
+        currency: 'usd',
+        duration: 'once',
+        name: 'Referral: off your first payment',
+      },
+      { idempotencyKey: `coupon-${id}` },
+    );
+    return coupon.id;
+  }
+
+  /**
+   * Adds credit to a customer's Stripe balance; Stripe takes it off their
+   * next invoices. The idempotency key makes retries safe.
+   */
+  async creditCustomerBalance(params: {
+    stripeCustomerId: string;
+    amountCents: number;
+    description: string;
+    idempotencyKey: string;
+  }) {
+    return this.stripe.customers.createBalanceTransaction(
+      params.stripeCustomerId,
+      {
+        // negative = credit in the customer's favour
+        amount: -Math.abs(params.amountCents),
+        currency: 'usd',
+        description: params.description,
+      },
+      { idempotencyKey: params.idempotencyKey },
+    );
+  }
+
   async getStripeCouponByCode(
     couponCode: string,
   ): Promise<Stripe.Coupon | null> {

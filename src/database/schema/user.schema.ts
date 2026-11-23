@@ -28,6 +28,26 @@ export class Profile {
   avatarUrl?: string;
 }
 
+/** Where the artist came from when they signed up (ad, referral link, search). */
+@Schema({ _id: false })
+export class Acquisition {
+  @Prop() source?: string;
+  @Prop() medium?: string;
+  @Prop() campaign?: string;
+  @Prop() content?: string;
+  @Prop() term?: string;
+  /** referral code from the link they signed up with */
+  @Prop() ref?: string;
+  @Prop() gclid?: string;
+  @Prop() fbclid?: string;
+  @Prop() ttclid?: string;
+  @Prop() landingPage?: string;
+  @Prop() referrer?: string;
+  @Prop({ type: Date }) firstSeenAt?: Date;
+  /** web, ios, android, or unknown (older app versions) */
+  @Prop() platform?: string;
+}
+
 @Schema({ timestamps: true })
 class User {
   @Prop()
@@ -115,6 +135,52 @@ class User {
 
   @Prop({ type: Profile })
   profile: Profile;
+
+  // ---- growth: signup source, referrals, onboarding emails
+
+  @Prop({ type: Acquisition })
+  acquisition?: Acquisition;
+
+  /** this artist's own referral code, made the first time they open Refer */
+  @Prop({ type: String, unique: true, sparse: true })
+  referralCode?: string;
+
+  /** userId of the artist whose link they signed up with */
+  @Prop({ type: String, index: true })
+  referredBy?: string;
+
+  /** first real payment by this (referred) artist: the referrer earns a reward */
+  @Prop({ type: Date })
+  referralQualifiedAt?: Date;
+
+  /** when the referrer was credited for this artist */
+  @Prop({ type: Date })
+  referralRewardedAt?: Date;
+
+  @Prop()
+  referralRewardCents?: number;
+
+  /** why no reward was given, e.g. the yearly cap */
+  @Prop()
+  referralRewardSkipped?: string;
+
+  /** when this artist's referral discount was applied to their subscription */
+  @Prop({ type: Date })
+  referralDiscountUsedAt?: Date;
+
+  /** set at signup; only artists who have it get onboarding emails */
+  @Prop({ type: Date })
+  onboardingEmailsStartedAt?: Date;
+
+  @Prop({ type: [String], default: undefined })
+  onboardingEmailsSent?: string[];
+
+  /** unsubscribed from PMU Forms tips and onboarding emails */
+  @Prop()
+  marketingEmailsOptOut?: boolean;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
+
+// the onboarding email job looks for recent signups
+UserSchema.index({ onboardingEmailsStartedAt: 1 }, { sparse: true });

@@ -29,6 +29,7 @@ import { IntegrationsModule } from './integrations/integrations.module';
 import { FormLinksModule } from './form-links/form-links.module';
 import { ClientMessagesModule } from './client-messages/client-messages.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { GrowthModule } from './growth/growth.module';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { InventoryModule } from './inventory/inventory.module';
     FormLinksModule,
     ClientMessagesModule,
     InventoryModule,
+    GrowthModule,
     TurnstileModule,
   ],
   controllers: [AppController],

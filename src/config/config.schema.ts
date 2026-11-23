@@ -97,6 +97,36 @@ export const configSchema = z.object({
     (value) => (value === '' ? undefined : value),
     z.enum(['required', 'monitor']).default('required'),
   ),
+  // ---- growth
+  // referral reward: the friend gets this off their first web payment and the
+  // referrer gets the same as Stripe credit once the friend pays (in cents)
+  REFERRAL_REWARD_CENTS: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.coerce.number().int().min(0).default(1999),
+  ),
+  // most rewards one artist can earn in 12 months
+  REFERRAL_MAX_REWARDS_PER_YEAR: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.coerce.number().int().min(0).default(12),
+  ),
+  // where referral links point (the marketing site)
+  MARKETING_SITE_URL: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().url().default('https://pmuforms.com'),
+  ),
+  // day 1/3/7 emails to new artists who haven't subscribed. Off unless 'true'
+  // so a local or staging API never emails real artists.
+  ARTIST_ONBOARDING_EMAILS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  // mailing address in the footer of marketing emails (required by US law
+  // for commercial email); e.g. "PMU Forms, 123 Main St, Austin, TX 78701"
+  COMPANY_POSTAL_ADDRESS: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().optional(),
+  ),
+
   // Express "trust proxy" setting so rate limits see the real client IP
   // behind nginx, e.g. 1 (one proxy hop), loopback, or an IP/CIDR list.
   TRUST_PROXY: z.preprocess(

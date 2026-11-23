@@ -33,7 +33,10 @@ export class AuthController {
   // @UseGuards(AuthApiGuard)
   @Post('/artist/create')
   async createUser(@Body() userDto: CreateArtistDto) {
-    const user = await this.authService.createUser(userDto.accessToken);
+    const user = await this.authService.createUser(userDto.accessToken, {
+      attribution: userDto.attribution,
+      platform: userDto.platform,
+    });
     return user;
   }
 

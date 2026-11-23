@@ -28,6 +28,10 @@ import {
 import { StripeWebhookService } from './stripe-webhook/stripe-webhook.service';
 import { SubscriptionPlan } from 'src/enums';
 import Stripe from 'stripe';
+import {
+  ARTIST_PAID_EVENT,
+  ArtistPaidEvent,
+} from 'src/growth/referrals.service';
 
 @Injectable()
 export class SubscriptionService {
@@ -164,6 +168,23 @@ export class SubscriptionService {
     }
 
     await this.updateSubscriptionStatus(userId);
+
+    // a real App Store / Google Play payment: referral rewards
+    const { type, period_type, price, environment } = webhookPayload.event;
+    const sandbox =
+      environment === 'SANDBOX' &&
+      this.configService.get('NODE_ENV') === 'production';
+    if (
+      (type === 'INITIAL_PURCHASE' || type === 'RENEWAL') &&
+      period_type !== 'TRIAL' &&
+      Number(price) > 0 &&
+      !sandbox
+    ) {
+      this.eventEmitter.emit(ARTIST_PAID_EVENT, {
+        userId,
+        channel: 'app-store',
+      } satisfies ArtistPaidEvent);
+    }
 
     if (webhookPayload.event.type === 'INITIAL_PURCHASE') {
       const user = await this.userModel.findOne({ userId });
@@ -313,6 +334,25 @@ export class SubscriptionService {
     const { priceId, paymentMethodId, couponCode } = dto;
 
     let coupon: Stripe.Coupon | null = null;
+    // invited by another artist: their discount applies unless they typed a code
+    const referralReward = this.configService.get('REFERRAL_REWARD_CENTS');
+    const useReferralDiscount =
+      !couponCode &&
+      Boolean(artist.referredBy) &&
+      !artist.referralDiscountUsedAt &&
+      referralReward > 0;
+    let referralCouponId: string | null = null;
+    if (useReferralDiscount) {
+      try {
+        referralCouponId =
+          await this.stripeService.ensureReferralCoupon(referralReward);
+      } catch (error) {
+        // never block a subscription over the discount
+        this.logger.error(
+          `Referral discount unavailable for ${artistId}: ${(error as Error).message}`,
+        );
+      }
+    }
     if (couponCode) {
       coupon = await this.stripeService.getStripeCouponByCode(couponCode);
 
@@ -351,12 +391,15 @@ export class SubscriptionService {
         stripeCustomerId,
         defaultPaymentMethod: paymentMethodId,
         items: [{ price: priceId }],
-        couponId: coupon?.id,
+        couponId: coupon?.id ?? referralCouponId ?? undefined,
         expand: ['latest_invoice.payment_intent'],
       });
 
     await this.userModel.findByIdAndUpdate(artist._id, {
       stripeSubscriptionId: subscriptionResponse.id,
+      ...(referralCouponId && !coupon
+        ? { referralDiscountUsedAt: new Date() }
+        : {}),
     });
 
     return subscriptionResponse;

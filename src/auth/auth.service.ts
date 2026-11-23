@@ -17,6 +17,8 @@ import {
 import { UserRole } from 'src/enums';
 import { UtilsService } from 'src/utils/utils.service';
 import { ChangePasswordDto } from './dto';
+import { sanitizeAcquisition } from 'src/growth/attribution';
+import { ReferralsService } from 'src/growth/referrals.service';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 
@@ -31,6 +33,7 @@ export class AuthService {
     private configService: AppConfigService,
     private firebaseService: FirebaseService,
     private util: UtilsService,
+    private referrals: ReferralsService,
   ) {}
 
   private async signToken(userId: string, role: UserRole, artistId?: string) {
@@ -54,7 +57,15 @@ export class AuthService {
     return token;
   }
 
-  async createUser(accessToken: string) {
+  /**
+   * Signs the artist in, creating their account the first time. Called on
+   * every login; `signup` (where they came from) is only used when the
+   * account is created.
+   */
+  async createUser(
+    accessToken: string,
+    signup: { attribution?: unknown; platform?: unknown } = {},
+  ) {
     const auth = await this.firebaseService.verifyIdToken(accessToken);
 
     const { uid: artistId, email, name, email_verified } = auth;
@@ -68,6 +79,10 @@ export class AuthService {
 
     if (!artist) {
       userCreated = true;
+      const acquisition = sanitizeAcquisition(
+        signup.attribution,
+        signup.platform,
+      );
       artist = await this.userModel.create({
         userId: artistId,
         email,
@@ -77,7 +92,18 @@ export class AuthService {
           name ?? `New Business ${Date.now()}`,
           artistId,
         ),
+        acquisition,
+        onboardingEmailsStartedAt: new Date(),
       });
+
+      if (acquisition.ref) {
+        // a bad code or a lookup failure must not block signing up
+        await this.referrals
+          .attachReferrer(artist, acquisition.ref)
+          .catch((err) =>
+            console.error('Error saving referral:', (err as Error).message),
+          );
+      }
     }
 
     if (!email_verified) {

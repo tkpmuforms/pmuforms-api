@@ -14,6 +14,8 @@ type EmailOptions = {
   to: string;
   subject: string;
   message: string;
+  /** extra headers, e.g. List-Unsubscribe on marketing emails */
+  headers?: Record<string, string>;
 };
 
 @Injectable()
@@ -86,6 +88,7 @@ export class UtilsService {
       to: options.to,
       subject: options.subject,
       html: options.message,
+      headers: options.headers,
     });
   }
 

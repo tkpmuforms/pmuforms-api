@@ -1,9 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { UserDocument } from 'src/database/schema';
 import { StripeService } from 'src/stripe/stripe.service';
 import Stripe from 'stripe';
+import {
+  ARTIST_PAID_EVENT,
+  ArtistPaidEvent,
+} from 'src/growth/referrals.service';
 
 @Injectable()
 export class StripeWebhookService {
@@ -13,6 +18,7 @@ export class StripeWebhookService {
     // @Inject('STRIPE_CLIENT') private readonly stripe: Stripe,
     @InjectModel('users') private userModel: Model<UserDocument>,
     private readonly stripeService: StripeService,
+    private readonly events: EventEmitter2,
   ) {}
 
   // invoice.payment_succeeded;
@@ -93,6 +99,14 @@ export class StripeWebhookService {
           : null,
         stripeLastSyncAt: new Date(),
       });
+
+      // a real payment (not a $0 invoice from a discount): referral rewards
+      if (eventType !== 'invoice.payment_failed' && invoice.amount_paid > 0) {
+        this.events.emit(ARTIST_PAID_EVENT, {
+          userId: artist.userId,
+          channel: 'stripe',
+        } satisfies ArtistPaidEvent);
+      }
 
       return {
         isFistTimeSubscriber:

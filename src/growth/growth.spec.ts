@@ -1,0 +1,511 @@
+import { getModelToken, MongooseModule } from '@nestjs/mongoose';
+import { Test, TestingModule } from '@nestjs/testing';
+import { MongoMemoryServer } from 'mongodb-memory-server';
+import { Model } from 'mongoose';
+import { AppConfigService } from 'src/config/config.service';
+import { UserDocument, UserSchema } from 'src/database/schema';
+import { buildGrowthReport } from 'src/scripts/growth-report';
+import { StripeService } from 'src/stripe/stripe.service';
+import { StripeWebhookService } from 'src/subscription/stripe-webhook/stripe-webhook.service';
+import { UtilsService } from 'src/utils/utils.service';
+import {
+  acquisitionChannel,
+  makeReferralCode,
+  normalizeReferralCode,
+  sanitizeAcquisition,
+} from './attribution';
+import { renderOnboardingEmail } from './onboarding-emails';
+import { OnboardingService } from './onboarding.service';
+import { ARTIST_PAID_EVENT, ReferralsService } from './referrals.service';
+
+jest.setTimeout(120_000);
+
+const HOUR = 60 * 60 * 1000;
+
+describe('signup attribution', () => {
+  it('keeps known fields, trims them and always sets a platform', () => {
+    const result = sanitizeAcquisition(
+      {
+        source: '  instagram ',
+        medium: 'paid_social',
+        campaign: 'x'.repeat(500),
+        ref: 'glow-7k2q',
+        evil: '<script>',
+        firstSeenAt: '2026-11-01T10:00:00.000Z',
+      },
+      'web',
+    );
+    expect(result).toEqual({
+      source: 'instagram',
+      medium: 'paid_social',
+      campaign: 'x'.repeat(100),
+      ref: 'GLOW-7K2Q',
+      firstSeenAt: new Date('2026-11-01T10:00:00.000Z'),
+      platform: 'web',
+    });
+  });
+
+  it('drops bad referral codes, future dates and unknown platforms', () => {
+    expect(
+      sanitizeAcquisition(
+        { ref: 'no spaces!', firstSeenAt: '2999-01-01T00:00:00Z' },
+        'windows',
+      ),
+    ).toEqual({ platform: 'unknown' });
+    expect(sanitizeAcquisition(undefined, undefined)).toEqual({
+      platform: 'unknown',
+    });
+    expect(normalizeReferralCode('ab')).toBeUndefined();
+  });
+
+  it('labels each signup with one channel', () => {
+    expect(acquisitionChannel({ ref: 'GLOW-1234', source: 'ig' })).toBe(
+      'referral',
+    );
+    expect(acquisitionChannel({ source: 'facebook', medium: 'paid' })).toBe(
+      'facebook / paid',
+    );
+    expect(acquisitionChannel({ gclid: 'abc' })).toBe('google ads');
+    expect(acquisitionChannel({ referrer: 'https://www.google.com/' })).toBe(
+      'google.com',
+    );
+    expect(acquisitionChannel({ platform: 'web' })).toBe('direct');
+    expect(acquisitionChannel(undefined)).toBe('unknown (before tracking)');
+  });
+
+  it('makes readable referral codes', () => {
+    expect(makeReferralCode('Glow Studio & Brows')).toMatch(
+      /^GLOWSTUD-[A-HJ-NP-Z2-9]{4}$/,
+    );
+    expect(makeReferralCode('New Business')).toMatch(/^PMU-[A-Z2-9]{4}$/);
+    expect(makeReferralCode(null)).toMatch(/^PMU-/);
+  });
+});
+
+describe('onboarding email content', () => {
+  const links = {
+    app: 'https://artist.pmuforms.com',
+    subscribe: 'https://artist.pmuforms.com/profile/payment',
+    unsubscribe: 'https://api.example.com/api/growth/unsubscribe?u=a&t=b',
+    postalAddress: 'PMU Forms, 1 Main St, Austin, TX',
+  };
+
+  it('escapes the business name and shows the checklist and unsubscribe link', () => {
+    const { subject, html } = renderOnboardingEmail(
+      'day-1',
+      {
+        businessName: '<b>Glow</b>',
+        hasBusinessName: true,
+        hasServices: true,
+        hasSignature: false,
+        referralDiscount: '$19.99',
+      },
+      links,
+    );
+    expect(subject).toContain('setup');
+    expect(html).toContain('&lt;b&gt;Glow&lt;/b&gt;');
+    expect(html).not.toContain('<b>Glow</b>');
+    expect(html).toContain('$19.99 off your first payment');
+    expect(html).toContain('u=a&amp;t=b');
+    expect(html).toContain('1 Main St');
+  });
+});
+
+describe('referrals and onboarding (against MongoDB)', () => {
+  let mongo: MongoMemoryServer;
+  let moduleRef: TestingModule;
+  let users: Model<UserDocument>;
+  let referrals: ReferralsService;
+  let onboarding: OnboardingService;
+  let stripe: Record<string, jest.Mock>;
+  let utils: { sendEmailOrThrow: jest.Mock };
+  const config: Record<string, unknown> = {
+    REFERRAL_REWARD_CENTS: 1999,
+    REFERRAL_MAX_REWARDS_PER_YEAR: 2,
+    MARKETING_SITE_URL: 'https://pmuforms.com',
+    ARTIST_APP_URL: 'https://artist.pmuforms.com',
+    API_URL: 'https://admin.pmuforms.com',
+    JWT_SECRET: 'test-secret',
+    CONTACT_US_EMAIL: 'contact@example.com',
+    COMPANY_POSTAL_ADDRESS: undefined,
+  };
+  let n = 0;
+
+  const artist = (overrides: Record<string, unknown> = {}) => {
+    n += 1;
+    return users.create({
+      userId: `artist-${n}`,
+      email: `artist${n}@example.com`,
+      businessName: `Studio ${n}`,
+      businessUri: `studio-${n}`,
+      stripeCustomerId: `cus_${n}`,
+      // the users schema has non-sparse unique indexes on these
+      stripeSubscriptionId: `sub_${n}`,
+      ...overrides,
+    });
+  };
+
+  beforeAll(async () => {
+    mongo = await MongoMemoryServer.create({ binary: { version: '7.0.14' } });
+    stripe = {
+      creditCustomerBalance: jest.fn(),
+      createStripeCustomer: jest.fn(),
+    };
+    utils = { sendEmailOrThrow: jest.fn() };
+    moduleRef = await Test.createTestingModule({
+      imports: [
+        MongooseModule.forRoot(mongo.getUri(), { dbName: 'growth-test' }),
+        MongooseModule.forFeature([{ name: 'users', schema: UserSchema }]),
+      ],
+      providers: [
+        ReferralsService,
+        OnboardingService,
+        { provide: StripeService, useValue: stripe },
+        { provide: UtilsService, useValue: utils },
+        {
+          provide: AppConfigService,
+          useValue: { get: (key: string) => config[key] },
+        },
+      ],
+    }).compile();
+    users = moduleRef.get(getModelToken('users'));
+    await users.syncIndexes();
+    referrals = moduleRef.get(ReferralsService);
+    onboarding = moduleRef.get(OnboardingService);
+  });
+
+  afterAll(async () => {
+    await moduleRef?.close();
+    await mongo?.stop();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    stripe.creditCustomerBalance.mockResolvedValue({ id: 'cbtxn_1' });
+  });
+
+  describe('referrals', () => {
+    it('gives each artist one stable code and link', async () => {
+      const a = await artist({ businessName: 'Glow Studio' });
+      const code = await referrals.getOrCreateCode(a.userId);
+      expect(code).toMatch(/^GLOWSTUD-/);
+      expect(await referrals.getOrCreateCode(a.userId)).toBe(code);
+      const summary = await referrals.summary(a.userId);
+      expect(summary).toMatchObject({
+        code,
+        link: `https://pmuforms.com/?ref=${code}`,
+        invited: 0,
+        paid: 0,
+        rewardCents: 1999,
+      });
+    });
+
+    it('links a new artist to the referrer, but never to themselves', async () => {
+      const referrer = await artist();
+      const code = await referrals.getOrCreateCode(referrer.userId);
+      const friend = await artist();
+      await referrals.attachReferrer(friend, code.toLowerCase());
+      expect((await users.findById(friend._id))?.referredBy).toBe(
+        referrer.userId,
+      );
+
+      await referrals.attachReferrer(referrer, code);
+      expect((await users.findById(referrer._id))?.referredBy).toBeUndefined();
+
+      const stranger = await artist();
+      await referrals.attachReferrer(stranger, 'NOPE-0000');
+      expect((await users.findById(stranger._id))?.referredBy).toBeUndefined();
+    });
+
+    it('credits the referrer once, even when two payments arrive together', async () => {
+      const referrer = await artist();
+      const friend = await artist({
+        referredBy: referrer.userId,
+        businessName: 'Brow Bar',
+      });
+
+      await Promise.all([
+        referrals.rewardReferrer(friend.userId),
+        referrals.rewardReferrer(friend.userId),
+      ]);
+      await referrals.rewardReferrer(friend.userId);
+
+      expect(stripe.creditCustomerBalance).toHaveBeenCalledTimes(1);
+      expect(stripe.creditCustomerBalance).toHaveBeenCalledWith({
+        stripeCustomerId: referrer.stripeCustomerId,
+        amountCents: 1999,
+        description: 'PMU Forms referral reward (Brow Bar)',
+        idempotencyKey: `referral-reward-${friend.userId}`,
+      });
+      const after = await users.findById(friend._id);
+      expect(after?.referralRewardedAt).toBeInstanceOf(Date);
+      expect(after?.referralRewardCents).toBe(1999);
+      expect(await referrals.summary(referrer.userId)).toMatchObject({
+        invited: 1,
+        paid: 1,
+        rewardsEarned: 1,
+        creditEarnedCents: 1999,
+      });
+    });
+
+    it('does nothing for artists nobody referred', async () => {
+      const solo = await artist();
+      expect(await referrals.rewardReferrer(solo.userId)).toBeNull();
+      expect(stripe.creditCustomerBalance).not.toHaveBeenCalled();
+    });
+
+    it('stops at the yearly limit', async () => {
+      const referrer = await artist();
+      for (let i = 0; i < 3; i++) {
+        const friend = await artist({ referredBy: referrer.userId });
+        await referrals.rewardReferrer(friend.userId);
+      }
+      expect(stripe.creditCustomerBalance).toHaveBeenCalledTimes(2);
+      const skipped = await users.findOne({
+        referredBy: referrer.userId,
+        referralRewardSkipped: { $exists: true },
+      });
+      expect(skipped?.referralRewardSkipped).toContain('yearly limit');
+    });
+
+    it('lets a later payment retry when Stripe fails', async () => {
+      const referrer = await artist();
+      const friend = await artist({ referredBy: referrer.userId });
+      stripe.creditCustomerBalance.mockRejectedValueOnce(
+        new Error('stripe down'),
+      );
+
+      await referrals.onArtistPaid({
+        userId: friend.userId,
+        channel: 'stripe',
+      });
+      expect(
+        (await users.findById(friend._id))?.referralQualifiedAt,
+      ).toBeUndefined();
+
+      await referrals.onArtistPaid({
+        userId: friend.userId,
+        channel: 'stripe',
+      });
+      expect(stripe.creditCustomerBalance).toHaveBeenCalledTimes(2);
+      expect(
+        (await users.findById(friend._id))?.referralRewardedAt,
+      ).toBeInstanceOf(Date);
+    });
+
+    it('creates a Stripe customer for referrers who pay through the App Store', async () => {
+      const referrer = await artist({
+        stripeCustomerId: undefined,
+        appStorePurchaseActive: true,
+      });
+      const friend = await artist({ referredBy: referrer.userId });
+      stripe.createStripeCustomer.mockResolvedValue({ id: 'cus_new' });
+
+      await referrals.rewardReferrer(friend.userId);
+
+      expect(stripe.creditCustomerBalance).toHaveBeenCalledWith(
+        expect.objectContaining({ stripeCustomerId: 'cus_new' }),
+      );
+      expect((await users.findById(referrer._id))?.stripeCustomerId).toBe(
+        'cus_new',
+      );
+    });
+  });
+
+  describe('onboarding emails', () => {
+    const now = new Date('2026-11-22T12:00:00.000Z');
+    const signedUp = (hoursAgo: number) =>
+      new Date(now.getTime() - hoursAgo * HOUR);
+
+    it('sends day 1 once, a day after signup', async () => {
+      const a = await artist({
+        onboardingEmailsStartedAt: signedUp(25),
+        businessName: 'New Business',
+      });
+      const b = await artist({ onboardingEmailsStartedAt: signedUp(5) });
+
+      const sent = await onboarding.runDue(now);
+      expect(sent).toContainEqual({ userId: a.userId, step: 'day-1' });
+      expect(sent.find((s) => s.userId === b.userId)).toBeUndefined();
+
+      const call = utils.sendEmailOrThrow.mock.calls.find(
+        ([o]) => o.to === a.email,
+      )?.[0];
+      expect(call.subject).toBe('Your PMU Forms setup: 4 quick steps');
+      expect(call.replyTo).toBe('contact@example.com');
+      expect(call.headers['List-Unsubscribe']).toContain(
+        '/api/growth/unsubscribe?u=',
+      );
+      expect(call.message).toContain('Hi there,');
+
+      utils.sendEmailOrThrow.mockClear();
+      await onboarding.runDue(now);
+      expect(
+        utils.sendEmailOrThrow.mock.calls.find(([o]) => o.to === a.email),
+      ).toBeUndefined();
+    });
+
+    it('skips subscribers, unsubscribed artists and accounts from before', async () => {
+      const paying = await artist({
+        onboardingEmailsStartedAt: signedUp(73),
+        stripeSubscriptionActive: true,
+      });
+      const optedOut = await artist({
+        onboardingEmailsStartedAt: signedUp(73),
+        marketingEmailsOptOut: true,
+      });
+      const old = await artist();
+
+      await onboarding.runDue(now);
+      const to = utils.sendEmailOrThrow.mock.calls.map(([o]) => o.to);
+      expect(to).not.toContain(paying.email);
+      expect(to).not.toContain(optedOut.email);
+      expect(to).not.toContain(old.email);
+    });
+
+    it('sends the latest due step and skips ones that are too late', async () => {
+      const a = await artist({ onboardingEmailsStartedAt: signedUp(170) });
+      expect(onboarding.dueStep(a, now)).toBe('day-7');
+      const late = await artist({ onboardingEmailsStartedAt: signedUp(150) });
+      expect(onboarding.dueStep(late, now)).toBeNull();
+    });
+
+    it('mentions the referral discount to referred artists', async () => {
+      const referrer = await artist();
+      const friend = await artist({
+        onboardingEmailsStartedAt: signedUp(80),
+        referredBy: referrer.userId,
+      });
+      await onboarding.runDue(now);
+      const call = utils.sendEmailOrThrow.mock.calls.find(
+        ([o]) => o.to === friend.email,
+      )?.[0];
+      expect(call.subject).toBe('What happens after your client signs');
+      expect(call.message).toContain('$19.99 off your first payment');
+    });
+
+    it('tries again later when the email fails', async () => {
+      const a = await artist({ onboardingEmailsStartedAt: signedUp(30) });
+      utils.sendEmailOrThrow.mockImplementation(async (o) => {
+        if (o.to === a.email) throw new Error('smtp down');
+      });
+      await onboarding.runDue(now);
+      expect(
+        (await users.findById(a._id))?.onboardingEmailsSent ?? [],
+      ).not.toContain('day-1');
+
+      utils.sendEmailOrThrow.mockResolvedValue(undefined);
+      const sent = await onboarding.runDue(now);
+      expect(sent).toContainEqual({ userId: a.userId, step: 'day-1' });
+    });
+
+    it('unsubscribes only with a valid link', async () => {
+      const a = await artist();
+      const url = new URL(onboarding.unsubscribeUrl(a.userId));
+      expect(await onboarding.unsubscribe(a.userId, 'wrong-token')).toBe(false);
+      expect(
+        await onboarding.unsubscribe('artist-other', url.searchParams.get('t')),
+      ).toBe(false);
+      expect(
+        await onboarding.unsubscribe(
+          url.searchParams.get('u'),
+          url.searchParams.get('t'),
+        ),
+      ).toBe(true);
+      expect((await users.findById(a._id))?.marketingEmailsOptOut).toBe(true);
+    });
+  });
+});
+
+describe('Stripe payments trigger referral rewards', () => {
+  const setup = (amountPaid: number, eventType = 'invoice.paid') => {
+    const events = { emit: jest.fn() };
+    const userModel = {
+      findOne: jest.fn().mockResolvedValue({ _id: 'x', userId: 'artist-9' }),
+      findByIdAndUpdate: jest.fn(),
+    };
+    const stripeService = {
+      getSubscription: jest.fn().mockResolvedValue({
+        id: 'sub_1',
+        status: 'active',
+        items: { data: [{ price: { id: 'price_1' }, current_period_end: 1 }] },
+      }),
+    };
+    const service = new StripeWebhookService(
+      userModel as never,
+      stripeService as never,
+      events as never,
+    );
+    const event = {
+      data: {
+        object: {
+          id: 'in_1',
+          customer: 'cus_1',
+          amount_paid: amountPaid,
+          lines: {
+            data: [
+              {
+                parent: {
+                  subscription_item_details: { subscription: 'sub_1' },
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+    return {
+      run: () =>
+        service.handleInvoiceUpdates(eventType as never, event as never),
+      events,
+    };
+  };
+
+  it('emits on a real payment', async () => {
+    const { run, events } = setup(1999);
+    await run();
+    expect(events.emit).toHaveBeenCalledWith(ARTIST_PAID_EVENT, {
+      userId: 'artist-9',
+      channel: 'stripe',
+    });
+  });
+
+  it('ignores $0 invoices and failed payments', async () => {
+    const free = setup(0);
+    await free.run();
+    expect(free.events.emit).not.toHaveBeenCalled();
+    const failed = setup(1999, 'invoice.payment_failed');
+    await failed.run();
+    expect(failed.events.emit).not.toHaveBeenCalled();
+  });
+});
+
+describe('growth report', () => {
+  it('counts signups and paying artists per source', () => {
+    const report = buildGrowthReport(
+      [
+        {
+          acquisition: { ref: 'A-1234', platform: 'web' },
+          stripeSubscriptionActive: true,
+          referredBy: 'x',
+          referralRewardedAt: new Date(),
+        },
+        {
+          acquisition: { source: 'instagram', medium: 'paid', platform: 'web' },
+        },
+        {
+          acquisition: { source: 'instagram', medium: 'paid', platform: 'web' },
+          appStorePurchaseActive: true,
+          onboardingEmailsSent: ['day-1'],
+        },
+        { acquisition: undefined },
+      ] as never,
+      30,
+    );
+    expect(report).toMatch(/instagram \/ paid\s+2\s+1\s+50%/);
+    expect(report).toMatch(/referral\s+1\s+1\s+100%/);
+    expect(report).toMatch(/TOTAL\s+4\s+2\s+50%/);
+    expect(report).toContain("1 signed up with a friend's link, 1 have paid");
+    expect(report).toContain('day 1: 1');
+  });
+});
