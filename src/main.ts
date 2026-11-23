@@ -3,9 +3,16 @@ import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
 import * as express from 'express';
 import * as bodyParser from 'body-parser';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { parseTrustProxy } from './config/throttle';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Behind nginx every request arrives from the proxy's address; trusting it
+  // lets req.ip (and so the rate limits) use the client's own address.
+  const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+  if (trustProxy !== undefined) app.set('trust proxy', trustProxy);
   const PORT = process.env.PORT ?? 3333;
   app.useGlobalPipes(
     new ValidationPipe({

@@ -16,7 +16,11 @@ import {
 import { Request, Response } from 'express';
 import { GetUser, Public, Roles } from 'src/auth/decorator';
 import { UserRole } from 'src/enums';
-import { SquareOAuthCallbackQueryDto, SquareServiceMappingDto } from './dto';
+import {
+  SquareConnectQueryDto,
+  SquareOAuthCallbackQueryDto,
+  SquareServiceMappingDto,
+} from './dto';
 import { IntegrationsService } from './integrations.service';
 import { SquareWebhookService } from './square/square-webhook.service';
 
@@ -50,8 +54,14 @@ export class IntegrationsController {
 
   @Roles(UserRole.ARTIST)
   @Get('/square/connect')
-  async getSquareConnectUrl(@GetUser('userId') artistId: string) {
-    return await this.integrationsService.getSquareConnectUrl(artistId);
+  async getSquareConnectUrl(
+    @GetUser('userId') artistId: string,
+    @Query() query: SquareConnectQueryDto,
+  ) {
+    return await this.integrationsService.getSquareConnectUrl(
+      artistId,
+      query.returnTo,
+    );
   }
 
   @Public()

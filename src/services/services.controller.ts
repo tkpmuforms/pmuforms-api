@@ -15,7 +15,7 @@ export class ServicesController {
 
     return { services };
   }
-
+F
   @Get('/artist-services/:artistId')
   async getArtistServices(@Param('artistId') artistId: string) {
     const services = await this.servicesService.getArtistServices(artistId);

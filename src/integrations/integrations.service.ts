@@ -17,7 +17,12 @@ import {
   UserDocument,
 } from 'src/database/schema';
 import { IntegrationProvider, IntegrationStatus } from 'src/enums';
-import { SquareOAuthCallbackQueryDto, SquareServiceMappingDto } from './dto';
+import {
+  SQUARE_RETURN_TARGETS,
+  SquareOAuthCallbackQueryDto,
+  SquareReturnTarget,
+  SquareServiceMappingDto,
+} from './dto';
 import { flattenSquareServices } from './square/square.mapper';
 import {
   SQUARE_OAUTH_SCOPES,
@@ -31,6 +36,9 @@ const SQUARE_STATE_PURPOSE = 'square-oauth';
 const SQUARE_STATE_TTL = '10m';
 const TOKEN_REFRESH_WINDOW_MS = 24 * 60 * 60 * 1000;
 const AVAILABLE_PROVIDERS = [IntegrationProvider.SQUARE];
+// the artist mobile app's URL scheme (registered in its Info.plist and
+// AndroidManifest); fixed here, not configurable per request
+export const MOBILE_APP_SCHEME = 'pmuforms';
 
 @Injectable()
 export class IntegrationsService {
@@ -87,13 +95,33 @@ export class IntegrationsService {
     return `${this.getArtistAppUrl()}${path}?${query}`;
   }
 
-  private squareSuccessRedirect() {
+  // pmuforms://integrations/square?status=...; only a status and a reason
+  // code ever go in it, never tokens
+  private mobileAppUrl(params: Record<string, string>) {
+    const query = new URLSearchParams(params).toString();
+    return `${MOBILE_APP_SCHEME}://integrations/square?${query}`;
+  }
+
+  private squareSuccessRedirect(target: SquareReturnTarget = 'web') {
+    if (target === 'mobile') {
+      return this.mobileAppUrl({ status: 'connected' });
+    }
     return this.artistAppUrl('/integrations/square/mapping', {
       status: 'connected',
     });
   }
 
-  private squareErrorRedirect(reason: string) {
+  private squareErrorRedirect(
+    reason: string,
+    target: SquareReturnTarget = 'web',
+  ) {
+    if (target === 'mobile') {
+      return this.mobileAppUrl({
+        status: 'error',
+        // Square's error codes are short snake_case; keep anything else out
+        reason: /^[a-z0-9_]{1,64}$/i.test(reason) ? reason : 'unknown',
+      });
+    }
     return this.artistAppUrl('/integrations', {
       provider: IntegrationProvider.SQUARE,
       status: 'error',
@@ -112,14 +140,28 @@ export class IntegrationsService {
     );
   }
 
-  async getSquareConnectUrl(artistId: string) {
+  async getSquareConnectUrl(artistId: string, returnTo?: SquareReturnTarget) {
+    // the controller validates this too; services can be called directly
+    if (
+      returnTo !== undefined &&
+      !SQUARE_RETURN_TARGETS.includes(returnTo as SquareReturnTarget)
+    ) {
+      throw new BadRequestException('returnTo must be "web" or "mobile"');
+    }
     this.squareService.assertConfigured();
     this.getCipher();
     // fail before sending the artist to Square if we can't send them back
+    // (a bad state always falls back to the web app, even from mobile)
     this.getArtistAppUrl();
 
     const state = await this.jwtService.signAsync(
-      { sub: artistId, purpose: SQUARE_STATE_PURPOSE, nonce: randomUUID() },
+      {
+        sub: artistId,
+        purpose: SQUARE_STATE_PURPOSE,
+        nonce: randomUUID(),
+        // inside the signed state, so it can't be changed on the way back
+        ...(returnTo === 'mobile' ? { returnTo: 'mobile' } : {}),
+      },
       {
         secret: this.config.get('JWT_SECRET'),
         expiresIn: SQUARE_STATE_TTL,
@@ -135,6 +177,7 @@ export class IntegrationsService {
    */
   async handleSquareCallback(query: SquareOAuthCallbackQueryDto) {
     let artistId: string;
+    let target: SquareReturnTarget = 'web';
 
     try {
       const payload = await this.jwtService.verifyAsync(query.state ?? '', {
@@ -146,12 +189,14 @@ export class IntegrationsService {
       }
 
       artistId = payload.sub;
+      // only from the verified state; anything else means the web app
+      if (payload.returnTo === 'mobile') target = 'mobile';
     } catch {
       return this.squareErrorRedirect('invalid_state');
     }
 
     if (query.error || !query.code) {
-      return this.squareErrorRedirect(query.error ?? 'missing_code');
+      return this.squareErrorRedirect(query.error ?? 'missing_code', target);
     }
 
     try {
@@ -172,13 +217,13 @@ export class IntegrationsService {
 
       await this.saveSquareConnection(artistId, token, externalAccountName);
 
-      return this.squareSuccessRedirect();
+      return this.squareSuccessRedirect(target);
     } catch (error: any) {
       console.log(error);
       this.logger.error(
         `Square connection failed for artist ${artistId}: ${error?.message}`,
       );
-      return this.squareErrorRedirect('connection_failed');
+      return this.squareErrorRedirect('connection_failed', target);
     }
   }
 

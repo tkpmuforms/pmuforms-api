@@ -18,6 +18,8 @@ import { FormsModule } from './forms/forms.module';
 import { FilledFormsModule } from './filled-forms/filled-forms.module';
 import { MessagesModule } from './messages/messages.module';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { THROTTLERS } from './config/throttle';
+import { TurnstileModule } from './turnstile/turnstile.module';
 import { UtilsModule } from './utils/utils.module';
 import { SubscriptionModule } from './subscription/subscription.module';
 import { SubscriptionGuard } from './subscription/subscription.guard';
@@ -26,18 +28,11 @@ import { StripeModule } from './stripe/stripe.module';
 import { IntegrationsModule } from './integrations/integrations.module';
 import { FormLinksModule } from './form-links/form-links.module';
 import { ClientMessagesModule } from './client-messages/client-messages.module';
+import { InventoryModule } from './inventory/inventory.module';
 
 @Module({
   imports: [
-    ThrottlerModule.forRoot({
-      throttlers: [
-        {
-          name: 'short',
-          ttl: 60_000,
-          limit: 2,
-        },
-      ],
-    }),
+    ThrottlerModule.forRoot({ throttlers: THROTTLERS }),
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),
     AuthModule,
@@ -58,6 +53,8 @@ import { ClientMessagesModule } from './client-messages/client-messages.module';
     IntegrationsModule,
     FormLinksModule,
     ClientMessagesModule,
+    InventoryModule,
+    TurnstileModule,
   ],
   controllers: [AppController],
   providers: [

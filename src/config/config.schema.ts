@@ -78,6 +78,31 @@ export const configSchema = z.object({
   SQUARE_WEBHOOK_SIGNATURE_KEY: z.string().optional(),
   // only needed when the URL registered with Square differs from API_URL + /api/integrations/square/webhook
   SQUARE_WEBHOOK_URL: optionalUrl(),
+
+  // Cloudflare Turnstile (contact form spam protection). Without a secret
+  // the check is skipped, which is only meant for local development.
+  TURNSTILE_SECRET_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().optional(),
+  ),
+  // comma-separated hostnames a token may come from; defaults to CLIENT_BASE_URL's
+  TURNSTILE_ALLOWED_HOSTNAMES: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().optional(),
+  ),
+  // required: anonymous senders must pass Turnstile.
+  // monitor: a token is checked when sent, but a missing one is only logged
+  // (for while a form that doesn't send tokens yet is still live).
+  CONTACT_TURNSTILE_MODE: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.enum(['required', 'monitor']).default('required'),
+  ),
+  // Express "trust proxy" setting so rate limits see the real client IP
+  // behind nginx, e.g. 1 (one proxy hop), loopback, or an IP/CIDR list.
+  TRUST_PROXY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().optional(),
+  ),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;

@@ -207,6 +207,41 @@ export class FirebaseService {
     }/o/${encodeURIComponent(params.path)}?alt=media&token=${downloadToken}`;
   }
 
+  /**
+   * Uploads a file with no download token, so the only way to open it is a
+   * short-lived signed link from signedUrl(). For documents that shouldn't
+   * be reachable by anyone who happens to hold a link.
+   */
+  async uploadPrivateFile(params: {
+    path: string;
+    data: Buffer;
+    contentType: string;
+  }) {
+    await this.getBucket().file(params.path).save(params.data, {
+      resumable: false,
+      contentType: params.contentType,
+    });
+    return params.path;
+  }
+
+  /** A link to a private file that stops working after `minutes`. */
+  async signedUrl(
+    path: string,
+    options: { minutes?: number; fileName?: string; download?: boolean } = {},
+  ) {
+    const disposition = options.download ? 'attachment' : 'inline';
+    const safeName = (options.fileName ?? 'document').replace(/["\\\r\n]/g, '');
+    const [url] = await this.getBucket()
+      .file(path)
+      .getSignedUrl({
+        version: 'v4',
+        action: 'read',
+        expires: Date.now() + (options.minutes ?? 10) * 60_000,
+        responseDisposition: `${disposition}; filename="${safeName}"`,
+      });
+    return url;
+  }
+
   async deleteFileFromBucket(filePath: string) {
     try {
       await firebaseAdmin.storage().bucket().file(filePath).delete();

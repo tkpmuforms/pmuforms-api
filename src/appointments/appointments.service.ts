@@ -13,12 +13,13 @@ import {
   FilledFormDocument,
   RelationshipDocument,
   UserDocument,
+  ProductUsageDocument,
 } from 'src/database/schema';
 import { EditAppointmentDto, PaginationParamsDto } from './dto';
 import { paginationMetaGenerator } from 'src/utils';
 import { DateTime, IANAZone } from 'luxon';
 import { FormsService } from 'src/forms/forms.service';
-import { FilledFormStatus } from 'src/enums';
+import { FilledFormStatus, ProductUsageStatus } from 'src/enums';
 import { UtilsService } from 'src/utils/utils.service';
 import { AppConfigService } from 'src/config/config.service';
 import { FormLinkIssuer } from 'src/form-links/form-link-issuer.service';
@@ -42,6 +43,8 @@ export class AppointmentsService {
     private userModel: Model<UserDocument>,
     @InjectModel('filled-forms')
     private filledFormModel: Model<FilledFormDocument>,
+    @InjectModel('product-usages')
+    private productUsageModel: Model<ProductUsageDocument>,
   ) {}
 
   private checkAppointmentAuthorization(
@@ -383,6 +386,19 @@ export class AppointmentsService {
 
     if (appointment.signed) {
       throw new BadRequestException(`Appointment has already been signed`);
+    }
+
+    // products used on the client are part of their treatment record
+    const hasProducts = await this.productUsageModel.exists({
+      appointmentId,
+      status: {
+        $in: [ProductUsageStatus.ACTIVE, ProductUsageStatus.PENDING],
+      },
+    });
+    if (hasProducts) {
+      throw new BadRequestException(
+        'This appointment has products recorded. Remove them before deleting the appointment.',
+      );
     }
 
     appointment.deleted = true;

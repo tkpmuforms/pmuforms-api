@@ -77,3 +77,62 @@ export enum IntegrationStatus {
   DISCONNECTED = 'disconnected',
   ERROR = 'error',
 }
+
+// ------------------------------------------------------------- inventory
+
+// only trackable products have batches and stock
+export enum InventoryType {
+  TRACKABLE = 'trackable',
+  NON_STOCK = 'non-stock',
+}
+
+export enum ProductStatus {
+  ACTIVE = 'active',
+  ARCHIVED = 'archived',
+}
+
+// every change to a batch is one of these, kept forever in its ledger
+export enum InventoryTxnType {
+  RECEIVED = 'received',
+  // opening balance brought in by an import
+  IMPORTED = 'imported',
+  USED_ON_CLIENT = 'used-on-client',
+  // a usage taken back (removed or corrected); returns the quantity
+  USAGE_REVERSED = 'usage-reversed',
+  ADJUSTMENT = 'adjustment',
+  WASTED = 'wasted',
+  RETURNED_TO_SUPPLIER = 'returned-to-supplier',
+  CORRECTION = 'correction',
+  QUARANTINED = 'quarantined',
+  RELEASED = 'released',
+  RECALLED = 'recalled',
+}
+
+// set by hand; everything else about a batch's status is worked out
+export enum BatchHold {
+  QUARANTINED = 'quarantined',
+  RECALLED = 'recalled',
+}
+
+export enum BatchStatus {
+  AVAILABLE = 'available',
+  EXPIRING_SOON = 'expiring-soon',
+  EXPIRED = 'expired',
+  DEPLETED = 'depleted',
+  QUARANTINED = 'quarantined',
+  RECALLED = 'recalled',
+}
+
+export enum BatchSource {
+  RECEIVED = 'received',
+  IMPORTED = 'imported',
+}
+
+export enum ProductUsageStatus {
+  // being saved; only shown once its stock deduction has landed
+  PENDING = 'pending',
+  ACTIVE = 'active',
+  REVERSED = 'reversed',
+  // the deduction was refused (e.g. not enough stock)
+  FAILED = 'failed',
+}

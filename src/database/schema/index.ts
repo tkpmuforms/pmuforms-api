@@ -13,3 +13,8 @@ export * from './reminder.schema';
 export * from './integration.schema';
 export * from './form-link.schema';
 export * from './client-message.schema';
+export * from './inventory-catalog.schema';
+export * from './inventory-batch.schema';
+export * from './product-usage.schema';
+export * from './inventory-settings.schema';
+export * from './compliance-document.schema';
