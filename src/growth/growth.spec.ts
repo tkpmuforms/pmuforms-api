@@ -193,7 +193,7 @@ describe('referrals and onboarding (against MongoDB)', () => {
       const summary = await referrals.summary(a.userId);
       expect(summary).toMatchObject({
         code,
-        link: `https://pmuforms.com/?ref=${code}`,
+        link: `https://artist.pmuforms.com/?code=${code}`,
         invited: 0,
         paid: 0,
         rewardCents: 1999,

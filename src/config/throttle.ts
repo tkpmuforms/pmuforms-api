@@ -14,6 +14,11 @@ export const CONTACT_FORM_THROTTLE = {
   short: { limit: 5, ttl: 10 * 60_000 },
 };
 
+/** Checking a discount or referral code before signing in: per IP. */
+export const CODE_PREVIEW_THROTTLE = {
+  short: { limit: 30, ttl: 10 * 60_000 },
+};
+
 /**
  * Parses TRUST_PROXY for Express: a hop count ("1"), true/false, or a
  * comma-separated list of names/addresses ("loopback, 10.0.0.0/8").

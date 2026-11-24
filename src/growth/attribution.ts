@@ -25,7 +25,8 @@ const text = (value: unknown, max: number) => {
 export const normalizeReferralCode = (value: unknown) => {
   if (typeof value !== 'string') return undefined;
   const code = value.trim().toUpperCase();
-  return /^[A-Z0-9-]{4,20}$/.test(code) ? code : undefined;
+  // artists' referral codes and Stripe promotion codes (which may use _)
+  return /^[A-Z0-9_-]{3,30}$/.test(code) ? code : undefined;
 };
 
 /**

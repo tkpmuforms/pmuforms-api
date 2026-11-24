@@ -13,6 +13,8 @@ import {
 import { SubscriptionService } from './subscription.service';
 import { GetUser, Public } from 'src/auth/decorator';
 import { RevenueCatWebhookGuard } from './revcat-webhook.guard';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { CODE_PREVIEW_THROTTLE } from 'src/config/throttle';
 import {
   AddStripePaymentMethodDto,
   ChangeSubscriptionPlanDto,
@@ -142,10 +144,24 @@ export class SubscriptionController {
     return subscription;
   }
 
+  /** what a code from a link or QR code is worth, before signing in */
+  @Public()
+  @Get('/codes/:code')
+  @UseGuards(ThrottlerGuard)
+  @Throttle(CODE_PREVIEW_THROTTLE)
+  previewCode(@Param('code') code: string) {
+    return this.subscriptionService.previewCode(code);
+  }
+
   @Post('/stripe/validate-coupon')
-  async validateCoupon(@Body() body: ValidateStripeCouponCodeDto) {
+  async validateCoupon(
+    @Body() body: ValidateStripeCouponCodeDto,
+    @GetUser('userId') artistId: string,
+  ) {
+    // discount and promotion codes, and other artists' referral codes
     const data = await this.subscriptionService.validateStripeCoupon(
       body.couponCode,
+      artistId,
     );
     return data;
   }

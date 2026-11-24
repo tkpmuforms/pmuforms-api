@@ -36,9 +36,16 @@ export class ReferralsService {
     return this.config.get('REFERRAL_REWARD_CENTS');
   }
 
+  /**
+   * Straight to the artist app with the code saved: the friend signs up or
+   * logs in and the payment step has the discount on. Also what a printed QR
+   * code points to.
+   */
   linkFor(code: string) {
-    const base = this.config.get('MARKETING_SITE_URL').replace(/\/+$/, '');
-    return `${base}/?ref=${encodeURIComponent(code)}`;
+    const base = (
+      this.config.get('ARTIST_APP_URL') ?? 'https://artist.pmuforms.com'
+    ).replace(/\/+$/, '');
+    return `${base}/?code=${encodeURIComponent(code)}`;
   }
 
   async getOrCreateCode(artistId: string): Promise<string> {
@@ -113,10 +120,12 @@ export class ReferralsService {
     if (!referrer || referrer.userId === newArtist.userId) return;
     if (referrer.email && referrer.email === newArtist.email) return;
 
-    await this.users.updateOne(
+    const result = await this.users.updateOne(
       { _id: newArtist._id, referredBy: { $exists: false } },
       { $set: { referredBy: referrer.userId } },
     );
+    // the signup reply shows it straight away, not just after a reload
+    if (result.modifiedCount === 1) newArtist.referredBy = referrer.userId;
   }
 
   /**

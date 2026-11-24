@@ -28,6 +28,8 @@ import {
 import { StripeWebhookService } from './stripe-webhook/stripe-webhook.service';
 import { SubscriptionPlan } from 'src/enums';
 import Stripe from 'stripe';
+import { normalizeReferralCode } from 'src/growth/attribution';
+import { promotionCodeProblem } from 'src/stripe/promo-codes';
 import {
   ARTIST_PAID_EVENT,
   ArtistPaidEvent,
@@ -335,28 +337,52 @@ export class SubscriptionService {
 
     let promotion: { promotionCodeId: string; coupon: Stripe.Coupon } | null =
       null;
-    // invited by another artist: their discount applies unless they typed a code
+    // a typed code is another artist's referral code or a Stripe promotion
+    // code; checked before the card is saved, so a bad code changes nothing
+    const typedReferral = couponCode
+      ? await this.referralCodeFor(artist, couponCode)
+      : null;
+    if (typedReferral?.ok === false) {
+      throw new BadRequestException(typedReferral.problem);
+    }
+    const referrerFromCode =
+      typedReferral?.ok === true ? typedReferral.referrer : null;
+    if (couponCode && !referrerFromCode) {
+      promotion = await this.stripeService.usablePromotionCode(couponCode);
+    }
+
+    // invited by another artist (their link, or their code typed now): their
+    // discount applies unless a promotion code was typed instead
     const referralReward = this.configService.get('REFERRAL_REWARD_CENTS');
     const useReferralDiscount =
-      !couponCode &&
-      Boolean(artist.referredBy) &&
+      referralReward > 0 &&
       !artist.referralDiscountUsedAt &&
-      referralReward > 0;
+      (Boolean(referrerFromCode) ||
+        (!couponCode && Boolean(artist.referredBy)));
     let referralCouponId: string | null = null;
     if (useReferralDiscount) {
       try {
         referralCouponId =
           await this.stripeService.ensureReferralCoupon(referralReward);
       } catch (error) {
-        // never block a subscription over the discount
         this.logger.error(
           `Referral discount unavailable for ${artistId}: ${(error as Error).message}`,
         );
+        // they typed the code for this discount: don't charge full price
+        if (referrerFromCode) {
+          throw new BadRequestException(
+            "We couldn't apply the referral code right now. Please try again.",
+          );
+        }
+        // otherwise never block a subscription over the discount
       }
     }
-    if (couponCode) {
-      // checked before the card is saved, so a bad code changes nothing
-      promotion = await this.stripeService.usablePromotionCode(couponCode);
+    if (referrerFromCode && !artist.referredBy) {
+      // the referrer gets their credit when this artist first really pays
+      await this.userModel.updateOne(
+        { _id: artist._id, referredBy: { $exists: false } },
+        { $set: { referredBy: referrerFromCode.userId } },
+      );
     }
 
     if (paymentMethodId) {
@@ -514,10 +540,134 @@ export class SubscriptionService {
     return await this.stripeService.getPlans();
   }
 
-  async validateStripeCoupon(couponCode: string) {
-    const data = await this.stripeService.validateStripeCoupon(couponCode);
+  /**
+   * Checks a code typed on the payment step: another artist's referral code
+   * (for this artist's first subscription) or a Stripe promotion code.
+   */
+  async validateStripeCoupon(couponCode: string, artistId?: string) {
+    const artist = artistId
+      ? await this.userModel.findOne({ userId: artistId })
+      : null;
+    const referral = artist
+      ? await this.referralCodeFor(artist, couponCode)
+      : null;
+    if (referral?.ok === false) {
+      return { isValid: false, message: referral.problem, coupon: null };
+    }
+    if (referral?.ok === true) {
+      const amountOff = this.configService.get('REFERRAL_REWARD_CENTS');
+      return {
+        isValid: true,
+        message: 'Referral code applied',
+        referral: true,
+        // shaped like a Stripe coupon for the payment step
+        coupon: {
+          id: 'referral',
+          name: `Invited by ${referral.referrer.businessName || 'a PMU Forms artist'}`,
+          amount_off: amountOff,
+          percent_off: null,
+          currency: 'usd',
+          duration: 'once',
+          valid: true,
+        } as unknown as Stripe.Coupon,
+      };
+    }
 
-    return data;
+    return this.stripeService.validateStripeCoupon(couponCode);
+  }
+
+  /**
+   * A code from a link or QR code, checked before anyone signs in, so the
+   * login page can say what it's worth. Says nothing about whose code it is;
+   * whether this artist can use it is checked again once they're signed in.
+   */
+  async previewCode(rawCode: string) {
+    const code = normalizeReferralCode(rawCode);
+    const none = {
+      valid: false,
+      code: code ?? null,
+      message: 'Code not found',
+    };
+    if (!code) return none;
+
+    const reward = this.configService.get('REFERRAL_REWARD_CENTS');
+    if (reward > 0) {
+      const referrer = await this.userModel.exists({ referralCode: code });
+      if (referrer) {
+        return {
+          valid: true,
+          code,
+          kind: 'referral' as const,
+          amountOffCents: reward,
+          percentOff: null,
+          duration: 'once',
+        };
+      }
+    }
+
+    const found = await this.stripeService.findPromotionCode(code);
+    if (!found) return none;
+    const problem = promotionCodeProblem(found.promo, found.coupon);
+    if (problem) return { valid: false, code, message: problem };
+    return {
+      valid: true,
+      code,
+      kind: 'promotion' as const,
+      amountOffCents: found.coupon.amount_off ?? null,
+      percentOff: found.coupon.percent_off ?? null,
+      duration: found.coupon.duration,
+    };
+  }
+
+  /**
+   * Whether a typed code is another artist's referral code, and if so,
+   * whether this artist can use it: null when it isn't a referral code (so it
+   * may be a Stripe promotion code).
+   */
+  private async referralCodeFor(
+    artist: UserDocument,
+    rawCode: string,
+  ): Promise<
+    | { ok: true; referrer: { userId: string; businessName?: string } }
+    | { ok: false; problem: string }
+    | null
+  > {
+    const code = normalizeReferralCode(rawCode);
+    if (!code || !(this.configService.get('REFERRAL_REWARD_CENTS') > 0)) {
+      return null;
+    }
+    const referrer = await this.userModel
+      .findOne({ referralCode: code })
+      .select('userId businessName email')
+      .lean<{ userId: string; businessName?: string; email?: string }>();
+    if (!referrer) return null;
+
+    if (
+      referrer.userId === artist.userId ||
+      (referrer.email && referrer.email === artist.email)
+    ) {
+      return { ok: false, problem: "You can't use your own referral code." };
+    }
+    if (artist.referredBy && artist.referredBy !== referrer.userId) {
+      return {
+        ok: false,
+        problem: 'You were already invited by another artist.',
+      };
+    }
+    const subscribedBefore = Boolean(
+      artist.referralDiscountUsedAt ||
+        artist.referralQualifiedAt ||
+        artist.activeStripePriceId ||
+        artist.stripeSubscriptionActive ||
+        artist.appStorePurchaseActive,
+    );
+    if (subscribedBefore) {
+      return {
+        ok: false,
+        problem: "Referral codes are for an artist's first subscription.",
+      };
+    }
+    return { ok: true, referrer };
   }
 
   async handleStripeWebhookEvent(
