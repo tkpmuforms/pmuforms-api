@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { UserRole } from 'src/enums';
 import { IntegrationsController } from 'src/integrations/integrations.controller';
 import { PaymentRequestsController } from 'src/integrations/payments/payment-requests.controller';
+import { InventoryController } from 'src/inventory/inventory.controller';
 import { SubscriptionGuard } from './subscription.guard';
 
 const contextFor = (
@@ -24,6 +25,7 @@ const artist = (subscribed: boolean) => ({
 const guard = new SubscriptionGuard(new Reflector(), {} as never);
 const integrations = IntegrationsController.prototype;
 const payments = PaymentRequestsController.prototype;
+const inventory = InventoryController.prototype;
 
 describe('integrations and deposits need a subscription', () => {
   const locked = [
@@ -33,6 +35,7 @@ describe('integrations and deposits need a subscription', () => {
     ['save service matching', integrations.saveSquareMappings],
     ['request a payment', payments.create],
     ['email a payment link again', payments.resend],
+    ['record a product used on a client', inventory.recordUsage],
   ] as const;
 
   it.each(locked)(
@@ -53,6 +56,8 @@ describe('integrations and deposits need a subscription', () => {
     ['see payment requests', payments.list],
     ['check a payment', payments.refresh],
     ['cancel a payment link', payments.cancel],
+    ['see products used on an appointment', inventory.appointmentUsages],
+    ['undo a product used', inventory.reverseUsage],
   ] as const;
 
   it.each(open)('still lets a lapsed artist %s', async (_name, handler) => {

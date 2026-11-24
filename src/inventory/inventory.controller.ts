@@ -16,7 +16,10 @@ import {
   ProductStatus,
   UserRole,
 } from 'src/enums';
-import { SubscriptionBlock } from 'src/subscription/decorators';
+import {
+  ArtistSubscriptionRequired,
+  SubscriptionBlock,
+} from 'src/subscription/decorators';
 import { CatalogService, StockStatus } from './catalog.service';
 import {
   AdjustStockDto,
@@ -390,6 +393,8 @@ export class InventoryController {
     };
   }
 
+  // recording new usage needs a subscription; seeing and undoing it doesn't
+  @ArtistSubscriptionRequired()
   @Post('/appointments/:appointmentId/usages')
   async recordUsage(
     @GetUser() artist: UserDocument,
