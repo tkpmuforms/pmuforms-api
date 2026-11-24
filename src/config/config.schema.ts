@@ -53,6 +53,16 @@ export const configSchema = z.object({
 
   STRIPE_SECRET_KEY: z.string(),
   STRIPE_WEBHOOK_SECRET: z.string(),
+  // the web plans; without them the newest active monthly / yearly USD
+  // price in Stripe is used
+  STRIPE_MONTHLY_PRICE_ID: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().optional(),
+  ),
+  STRIPE_YEARLY_PRICE_ID: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().optional(),
+  ),
 
   // OpenAI writes pre-care/aftercare emails and drafts pre-care forms. Without
   // a key, emails fall back to the form text as written.

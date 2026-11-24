@@ -54,6 +54,12 @@ export class SubscriptionController {
     return await this.subscriptionService.refreshSubscriptionStatus(userId);
   }
 
+  /** the monthly and yearly web plans with their prices */
+  @Get('/stripe/plans')
+  async getPlans() {
+    return await this.subscriptionService.getPlans();
+  }
+
   @Post('/stripe/create-subscription')
   async createSubscription(
     @GetUser('userId') artistId: string,

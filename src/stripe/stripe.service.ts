@@ -8,6 +8,11 @@ import {
 import { AppConfigService } from 'src/config/config.service';
 import { UserDocument } from 'src/database/schema';
 import Stripe from 'stripe';
+import {
+  pickPlans,
+  promotionCodeProblem,
+  SubscriptionPlans,
+} from './promo-codes';
 
 @Injectable()
 export class StripeService {
@@ -119,15 +124,21 @@ export class StripeService {
     expand: Stripe.SubscriptionCreateParams['expand'];
     trialPeriodDays?: number;
     couponId?: string;
+    /** a code the artist typed; Stripe applies its limits and counts the use */
+    promotionCodeId?: string;
   }) {
     try {
       const { stripeCustomerId, items, trialPeriodDays, expand } = params;
-      return this.stripe.subscriptions.create({
+      return await this.stripe.subscriptions.create({
         customer: stripeCustomerId,
         default_payment_method: params.defaultPaymentMethod,
         items: items,
         trial_period_days: trialPeriodDays,
-        discounts: params.couponId ? [{ coupon: params.couponId }] : undefined,
+        discounts: params.promotionCodeId
+          ? [{ promotion_code: params.promotionCodeId }]
+          : params.couponId
+            ? [{ coupon: params.couponId }]
+            : undefined,
         expand,
       });
     } catch (error: unknown) {
@@ -166,6 +177,8 @@ export class StripeService {
     prorationBehavior?: Stripe.SubscriptionUpdateParams['proration_behavior'];
     items?: Stripe.SubscriptionUpdateParams['items'];
     couponId?: string;
+    /** a code the artist typed; Stripe applies its limits and counts the use */
+    promotionCodeId?: string;
   }) {
     try {
       const { subscriptionId, cancelAtPeriodEnd, prorationBehavior, items } =
@@ -174,7 +187,11 @@ export class StripeService {
         cancel_at_period_end: cancelAtPeriodEnd,
         proration_behavior: prorationBehavior, // handle billing adjustments
         items: items,
-        discounts: params.couponId ? [{ coupon: params.couponId }] : undefined,
+        discounts: params.promotionCodeId
+          ? [{ promotion_code: params.promotionCodeId }]
+          : params.couponId
+            ? [{ coupon: params.couponId }]
+            : undefined,
       });
     } catch (error: unknown) {
       const message = (error as any)?.message ?? 'Error updating subscription';
@@ -332,27 +349,26 @@ export class StripeService {
     );
   }
 
-  async getStripeCouponByCode(
-    couponCode: string,
-  ): Promise<Stripe.Coupon | null> {
+  /** the active promotion code an artist typed (any case), with its coupon */
+  async findPromotionCode(
+    code: string,
+  ): Promise<{ promo: Stripe.PromotionCode; coupon: Stripe.Coupon } | null> {
     try {
       const promoList = await this.stripe.promotionCodes.list({
-        code: couponCode,
+        code: code.trim(),
         active: true,
         limit: 1,
       });
       const promo = promoList.data[0];
+      if (!promo) return null;
 
-      if (!promo) {
-        return null;
-      }
-      const couponId =
-        typeof promo.promotion.coupon === 'string'
-          ? promo.promotion.coupon
-          : promo.promotion.coupon.id;
-
-      const coupon = await this.stripe.coupons.retrieve(couponId);
-      return coupon;
+      const couponRef = promo.promotion.coupon;
+      if (!couponRef) return null;
+      const coupon =
+        typeof couponRef === 'string'
+          ? await this.stripe.coupons.retrieve(couponRef)
+          : couponRef;
+      return { promo, coupon };
     } catch (error: unknown) {
       if ((error as any)?.type === 'StripeInvalidRequestError') {
         return null;
@@ -367,57 +383,69 @@ export class StripeService {
     }
   }
 
+  /**
+   * A typed code that can be used now: its promotion code id (what the
+   * subscription is given, so Stripe enforces the code's limits) and coupon.
+   * Throws with a message for the artist otherwise.
+   */
+  async usablePromotionCode(code: string) {
+    const found = await this.findPromotionCode(code);
+    if (!found) {
+      throw new BadRequestException(`Coupon code ${code} not found`);
+    }
+    const problem = promotionCodeProblem(found.promo, found.coupon);
+    if (problem) {
+      throw new BadRequestException(problem);
+    }
+    return { promotionCodeId: found.promo.id, coupon: found.coupon };
+  }
+
+  async getStripeCouponByCode(
+    couponCode: string,
+  ): Promise<Stripe.Coupon | null> {
+    return (await this.findPromotionCode(couponCode))?.coupon ?? null;
+  }
+
   async validateStripeCoupon(couponCode: string): Promise<{
     isValid: boolean;
     message: string;
     coupon: Stripe.Coupon | null;
   }> {
+    const found = await this.findPromotionCode(couponCode);
+    if (!found) {
+      this.logger.warn(`Coupon code not found: ${couponCode}`);
+      return { isValid: false, message: 'Coupon code not found', coupon: null };
+    }
+    const problem = promotionCodeProblem(found.promo, found.coupon);
+    return {
+      isValid: !problem,
+      message: problem ?? 'Coupon is valid',
+      coupon: found.coupon,
+    };
+  }
+
+  private plansCache: { at: number; plans: SubscriptionPlans } | null = null;
+
+  /** the web subscription plans, read from Stripe (cached for 10 minutes) */
+  async getPlans(): Promise<SubscriptionPlans> {
+    if (this.plansCache && Date.now() - this.plansCache.at < 10 * 60 * 1000) {
+      return this.plansCache.plans;
+    }
     try {
-      const promoList = await this.stripe.promotionCodes.list({
-        code: couponCode,
+      const prices = await this.stripe.prices.list({
         active: true,
-        limit: 1,
+        type: 'recurring',
+        limit: 100,
       });
-      const promo = promoList.data[0];
-
-      if (!promo) {
-        this.logger.warn(`Coupon code not found: ${couponCode}`);
-        return {
-          isValid: false,
-          message: 'Coupon code not found',
-          coupon: null,
-        };
-      }
-      const couponId =
-        typeof promo.promotion.coupon === 'string'
-          ? promo.promotion.coupon
-          : promo.promotion.coupon.id;
-
-      const coupon = await this.stripe.coupons.retrieve(couponId);
-
-      // console.log(`Retrieved coupon: ${JSON.stringify(coupon)}`);
-      return {
-        isValid: coupon?.valid ?? false,
-        message: 'Coupon is valid',
-        coupon,
-      };
+      const plans = pickPlans(prices.data, {
+        monthly: this.config.get('STRIPE_MONTHLY_PRICE_ID'),
+        yearly: this.config.get('STRIPE_YEARLY_PRICE_ID'),
+      });
+      this.plansCache = { at: Date.now(), plans };
+      return plans;
     } catch (error: unknown) {
-      if ((error as any)?.type === 'StripeInvalidRequestError') {
-        // If the error is due to an invalid coupon code, we consider it as invalid
-
-        return {
-          isValid: false,
-          message: (error as any).message,
-          coupon: null,
-        };
-      }
-      const message =
-        (error as any)?.message ?? 'Error validating Stripe coupon code';
-      this.logger.error(`Error validating Stripe coupon code: ${error}`);
-      throw new InternalServerErrorException(message, {
-        cause: error,
-        description: 'Error validating Stripe coupon code',
-      });
+      this.logger.error(`Error reading Stripe plans: ${error}`);
+      throw new InternalServerErrorException('Could not load plans');
     }
   }
 }

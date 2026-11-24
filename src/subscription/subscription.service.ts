@@ -333,7 +333,8 @@ export class SubscriptionService {
 
     const { priceId, paymentMethodId, couponCode } = dto;
 
-    let coupon: Stripe.Coupon | null = null;
+    let promotion: { promotionCodeId: string; coupon: Stripe.Coupon } | null =
+      null;
     // invited by another artist: their discount applies unless they typed a code
     const referralReward = this.configService.get('REFERRAL_REWARD_CENTS');
     const useReferralDiscount =
@@ -354,17 +355,8 @@ export class SubscriptionService {
       }
     }
     if (couponCode) {
-      coupon = await this.stripeService.getStripeCouponByCode(couponCode);
-
-      if (!coupon) {
-        throw new NotFoundException(`Coupon code ${couponCode} not found`);
-      }
-
-      if (!coupon.valid) {
-        throw new BadRequestException(
-          `Coupon code ${couponCode} is no longer valid`,
-        );
-      }
+      // checked before the card is saved, so a bad code changes nothing
+      promotion = await this.stripeService.usablePromotionCode(couponCode);
     }
 
     if (paymentMethodId) {
@@ -391,13 +383,14 @@ export class SubscriptionService {
         stripeCustomerId,
         defaultPaymentMethod: paymentMethodId,
         items: [{ price: priceId }],
-        couponId: coupon?.id ?? referralCouponId ?? undefined,
+        promotionCodeId: promotion?.promotionCodeId,
+        couponId: promotion ? undefined : (referralCouponId ?? undefined),
         expand: ['latest_invoice.payment_intent'],
       });
 
     await this.userModel.findByIdAndUpdate(artist._id, {
       stripeSubscriptionId: subscriptionResponse.id,
-      ...(referralCouponId && !coupon
+      ...(referralCouponId && !promotion
         ? { referralDiscountUsedAt: new Date() }
         : {}),
     });
@@ -467,20 +460,9 @@ export class SubscriptionService {
       });
     }
 
-    let coupon: Stripe.Coupon | null = null;
-    if (dto.couponCode) {
-      coupon = await this.stripeService.getStripeCouponByCode(dto.couponCode);
-
-      if (!coupon) {
-        throw new NotFoundException(`Coupon code ${dto.couponCode} not found`);
-      }
-
-      if (!coupon.valid) {
-        throw new BadRequestException(
-          `Coupon code ${dto.couponCode} is no longer valid`,
-        );
-      }
-    }
+    const promotion = dto.couponCode
+      ? await this.stripeService.usablePromotionCode(dto.couponCode)
+      : null;
 
     const stripeSubscription = await this.stripeService.getSubscription(
       artist.stripeSubscriptionId,
@@ -495,9 +477,7 @@ export class SubscriptionService {
           id: stripeSubscription.items.data?.[0]?.id,
         },
       ],
-      couponId: dto.couponCode
-        ? (await this.stripeService.getStripeCouponByCode(dto.couponCode))?.id
-        : undefined,
+      promotionCodeId: promotion?.promotionCodeId,
     });
 
     return updatedSubscription;
@@ -528,6 +508,10 @@ export class SubscriptionService {
     });
 
     return updatedSubscription;
+  }
+
+  async getPlans() {
+    return await this.stripeService.getPlans();
   }
 
   async validateStripeCoupon(couponCode: string) {
