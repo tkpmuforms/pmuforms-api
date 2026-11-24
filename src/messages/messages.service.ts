@@ -76,7 +76,7 @@ export class MessagesService {
 
     const emailBody = `
       <p> Reply to: ${field(email)}</p>
-      <p> First Name: ${field(firstName)}</p>
+      <p> Name: ${field(firstName)}</p>
       <p> Subject: ${field(subject)}</p>
       <p> Message: ${field(message)}</p>
     `;

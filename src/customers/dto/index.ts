@@ -1,5 +1,13 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  CLIENT_ACTIVITY,
+  CLIENT_SORTS,
+  ClientActivity,
+  ClientSort,
+} from '../client-filters';
+import {
+  IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   Min,
@@ -79,7 +87,29 @@ export class SearchMyCustomersQueryParamsDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   name: string | undefined;
+
+  /** upcoming, no-upcoming, lapsed (no visit in 6 months), never, new */
+  @IsOptional()
+  @IsIn(CLIENT_ACTIVITY)
+  activity?: ClientActivity;
+
+  /** clients who've booked this service */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  service?: number;
+
+  /** clients with an appointment whose forms aren't signed yet */
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  formsPending?: boolean;
+
+  @IsOptional()
+  @IsIn(CLIENT_SORTS)
+  sort?: ClientSort;
 }
 
 export class UpdatePersonalDetailsDto {

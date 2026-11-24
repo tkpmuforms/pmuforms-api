@@ -24,6 +24,31 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { FormTemplateDeletedEvent } from './forms.events';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { FormTemplateType } from 'src/enums';
+import {
+  ServiceDocument,
+  isCustomServiceId,
+} from 'src/database/schema/service.schema';
+import { CreateCustomFormDto } from './dto';
+import { buildCustomFormSections } from './custom-form';
+
+/**
+ * Read-only text is stored with no `type`; that's what the client app, the
+ * previews and the aftercare emails look for. The web and mobile editors send
+ * "paragraph" (mobile also on every paragraph edit), which clients would see
+ * as an empty text box, so store those the same way.
+ */
+const READ_ONLY_TYPES = new Set(['', 'paragraph', 'heading']);
+
+export function normalizeFieldInput<
+  T extends { type?: string; required?: boolean },
+>(field: T): T {
+  if (field.type === undefined || !READ_ONLY_TYPES.has(field.type.trim())) {
+    return field;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { type, required, ...rest } = field;
+  return rest as T;
+}
 
 @Injectable()
 export class FormsService {
@@ -35,39 +60,123 @@ export class FormsService {
     private appointmentModel: Model<AppointmentDocument>,
     @InjectModel('users')
     private artistModel: Model<UserDocument>,
+    @InjectModel('services')
+    private serviceModel: Model<ServiceDocument>,
   ) {}
 
+  /** The shared form library; forms artists made themselves are left out. */
   async getRootFormTemplates() {
     const forms = await this.formTemplateModel.find({
       rootFormTemplateId: null,
       parentFormTemplateId: null,
+      artistId: null,
     });
 
     return forms;
   }
 
+  /**
+   * Every form on the artist's Forms page: library forms for the services
+   * they offer, library forms they added to one of their services, and forms
+   * they made themselves (even ones not on a service yet, so they can still
+   * find them).
+   */
   async getArtistFormTemplates(artist: UserDocument) {
-    const artistServices: number[] = artist.services.map((s) => s.id);
-    const forms = await this.formTemplateModel.find({
-      services: { $in: artistServices },
+    const artistServices: number[] = (artist.services ?? []).map((s) => s.id);
+    return this.collectForms(artist.userId, artistServices, {
+      allTypes: true,
+      includeUnassigned: true,
+    });
+  }
+
+  /**
+   * The artist's current version of each form that applies to `services`.
+   *
+   * A library form applies when the library lists one of the services (as
+   * always) or the artist added one of them to their copy; once the artist
+   * has their own copy, its service list decides. A form the artist made
+   * applies when its current version lists one of the services.
+   */
+  private async collectForms(
+    artistId: string,
+    services: number[],
+    options: {
+      types?: FormTemplateType[];
+      allTypes?: boolean;
+      includeUnassigned?: boolean;
+    },
+  ) {
+    const typeFilter = options.allTypes
+      ? {}
+      : {
+          type: options.types
+            ? { $in: options.types }
+            : { $ne: FormTemplateType.PRE_CARE },
+        };
+    const rootFilter = {
       rootFormTemplateId: null,
       parentFormTemplateId: null,
       versionNumber: 0,
+      ...typeFilter,
+    };
+
+    const roots = await this.formTemplateModel.find({
+      ...rootFilter,
+      $or: [
+        { artistId: null, services: { $in: services } },
+        // the artist's own forms: their current version says which services
+        { artistId },
+      ],
     });
+
+    // library forms the artist added to one of these services
+    const seen = new Set(roots.map((r) => r.id));
+    const addedRootIds = (
+      await this.formTemplateModel.distinct('rootFormTemplateId', {
+        artistId,
+        versionNumber: { $gt: 0 },
+        services: { $in: services },
+      })
+    ).filter((id): id is string => !!id && !seen.has(id));
+    const added = addedRootIds.length
+      ? await this.formTemplateModel.find({
+          ...rootFilter,
+          id: { $in: addedRootIds },
+          artistId: null,
+        })
+      : [];
+
+    const wanted = new Set(services.map(Number));
     const validForms: FormTemplateDocument[] = [];
-    for (const i in forms) {
-      const latestFormVersion = await this.getLatestFormTemplateByArtist(
-        artist.userId,
-        forms[i].id,
-      );
-      if (latestFormVersion) {
-        if (latestFormVersion.isDeleted) {
+
+    for (const root of [...roots, ...added]) {
+      const latest =
+        (await this.getLatestFormTemplateByArtist(artistId, root.id)) ?? root;
+      if (latest.isDeleted) continue;
+
+      if (options.includeUnassigned) {
+        // a library form the artist moved off all their services still shows
+        // up for them to put back, as before; so does one they made
+        const onlyAdded = !roots.includes(root);
+        if (
+          onlyAdded &&
+          !(latest.services ?? []).some((s) => wanted.has(Number(s)))
+        ) {
           continue;
         }
-        validForms.push(latestFormVersion);
-      } else {
-        validForms.push(forms[i]);
+        validForms.push(latest);
+        continue;
       }
+
+      const current = latest.services ?? [];
+      if (current.length === 0) continue;
+      // an untouched library form applies to what the library lists; the
+      // artist's own copy (or own form) to what they chose
+      const artistChose = latest !== root || !!root.artistId;
+      if (artistChose && !current.some((s) => wanted.has(Number(s)))) {
+        continue;
+      }
+      validForms.push(latest);
     }
 
     return validForms;
@@ -91,43 +200,12 @@ export class FormsService {
   async getFormTemplatesForServices(
     artistId: string,
     services: number[],
-    options?: { types?: FormTemplateType[] },
+    options?: { types?: FormTemplateType[]; allTypes?: boolean },
   ) {
-    const forms = await this.formTemplateModel.find({
-      rootFormTemplateId: null,
-      parentFormTemplateId: null,
-      versionNumber: 0,
-      services: {
-        $in: services,
-      },
-      type: options?.types
-        ? { $in: options.types }
-        : { $ne: FormTemplateType.PRE_CARE },
+    return this.collectForms(artistId, services, {
+      types: options?.types,
+      allTypes: options?.allTypes,
     });
-
-    const validForms = [];
-
-    // replace root forms with the most recent version if it exists
-    for (const f of forms) {
-      const latestFormVersion = await this.getLatestFormTemplateByArtist(
-        artistId,
-        f.id,
-      );
-
-      if (latestFormVersion) {
-        if (
-          latestFormVersion.isDeleted ||
-          latestFormVersion.services.length === 0
-        ) {
-          continue;
-        }
-        validForms.push(latestFormVersion);
-      } else {
-        validForms.push(f);
-      }
-    }
-
-    return validForms;
   }
 
   async getFormTemplatesForAppointment(appointmentId: string) {
@@ -199,6 +277,8 @@ export class FormsService {
       skipChangeDetection?: boolean;
       services?: number[];
       isDeleted?: boolean;
+      /** bring back a form the artist deleted */
+      restore?: boolean;
     },
   ) {
     const formToMod = await this.formTemplateModel.findOne({
@@ -253,6 +333,9 @@ export class FormsService {
     if (options && options.isDeleted) {
       newTemplateDocBody.isDeleted = true;
       newTemplateDocBody.deletedAt = new Date();
+    } else if (options?.restore) {
+      newTemplateDocBody.isDeleted = false;
+      newTemplateDocBody.deletedAt = undefined;
     }
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -505,7 +588,7 @@ export class FormsService {
 
     formTemplate.sections[sectionIndex].data[dataIndex] = {
       id: dataId,
-      ...dto,
+      ...normalizeFieldInput(dto),
     };
 
     const newFormTemplate = await this.createNewFormFromExistingTemplate(
@@ -548,7 +631,7 @@ export class FormsService {
 
     const after = dto.after;
     delete dto.after;
-    const newQuestion = { ...dto, id: randomUUID() };
+    const newQuestion = { ...normalizeFieldInput(dto), id: randomUUID() };
     if (after) {
       // findIndex of the data with id = after
       const dataIndex = formTemplate.sections[sectionIndex].data.findIndex(
@@ -670,6 +753,141 @@ export class FormsService {
     return newFormTemplate;
   }
 
+  /** A service this artist can put forms on: a shared one or their own. */
+  private async assertServiceUsable(artistId: string, serviceIds: number[]) {
+    const ids = Array.from(new Set(serviceIds.map(Number)));
+    if (!ids.length) return ids;
+    const found = await this.serviceModel
+      .find({
+        id: { $in: ids },
+        $or: [{ artistId: null }, { artistId, isDeleted: { $ne: true } }],
+      })
+      .select('id')
+      .lean();
+    const ok = new Set(found.map((s) => s.id));
+    const missing = ids.filter((id) => !ok.has(id));
+    if (missing.length) {
+      throw new NotFoundException(`service with id ${missing[0]} not found`);
+    }
+    return ids;
+  }
+
+  /**
+   * The first version of a form the artist built themselves, from scratch or
+   * from a scanned paper form. Edits after this go through the usual
+   * versioning, same as library forms.
+   */
+  async createCustomForm(artistId: string, dto: CreateCustomFormDto) {
+    const services = await this.assertServiceUsable(
+      artistId,
+      dto.services ?? [],
+    );
+    const sections = buildCustomFormSections(dto.sections);
+    if (!sections.some((section) => section.data.length > 0)) {
+      throw new BadRequestException('Add at least one question or paragraph');
+    }
+
+    const slug =
+      dto.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40) || 'form';
+
+    return this.formTemplateModel.create({
+      id: `custom-${slug}-${randomUUID().slice(0, 8)}`,
+      artistId,
+      title: dto.title,
+      type: dto.type,
+      services,
+      sections,
+      tags: ['custom', ...(dto.source === 'scan' ? ['scanned'] : [])],
+      order: 1000,
+      versionNumber: 0,
+      rootFormTemplateId: null,
+      parentFormTemplateId: null,
+      usesServicesArrayVersioning: false,
+      isDeleted: false,
+    });
+  }
+
+  /** The library form (or the artist's own) a version belongs to. */
+  private async findFormForArtist(artistId: string, formTemplateId: string) {
+    const form = await this.formTemplateModel.findOne({ id: formTemplateId });
+    const rootId = form?.rootFormTemplateId ?? form?.id;
+    const root = rootId
+      ? await this.formTemplateModel.findOne({
+          id: rootId,
+          versionNumber: 0,
+          $or: [{ artistId: null }, { artistId }],
+        })
+      : null;
+    if (!form || !root || (form.artistId && form.artistId !== artistId)) {
+      throw new NotFoundException(`form with id ${formTemplateId} not found`);
+    }
+    const latest = await this.getLatestFormTemplateByArtist(artistId, root.id);
+    return { root, latest: latest ?? root };
+  }
+
+  /**
+   * Puts a form on one of the artist's services, so clients booking it get
+   * the form. Works for library forms (the artist gets their own copy) and
+   * brings back a form they had deleted.
+   */
+  async addServiceToForm(
+    artistId: string,
+    formTemplateId: string,
+    serviceId: number,
+  ) {
+    await this.assertServiceUsable(artistId, [serviceId]);
+    const { root, latest } = await this.findFormForArtist(
+      artistId,
+      formTemplateId,
+    );
+
+    if (latest.isDeleted) {
+      return this.createNewFormFromExistingTemplate(
+        artistId,
+        { formTemplateId: root.id, sections: latest.toObject().sections },
+        { skipChangeDetection: true, services: [serviceId], restore: true },
+      );
+    }
+
+    const current = (latest.services ?? []).map(Number);
+    if (current.includes(Number(serviceId))) return latest;
+
+    return this.updateServicesForFormTemplate(latest.id, artistId, [
+      ...current,
+      Number(serviceId),
+    ]);
+  }
+
+  /** Takes a form off one service; it stays on any others it is on. */
+  async removeServiceFromForm(
+    artistId: string,
+    formTemplateId: string,
+    serviceId: number,
+  ) {
+    const { latest } = await this.findFormForArtist(artistId, formTemplateId);
+    if (latest.isDeleted) {
+      throw new NotFoundException(`form with id ${formTemplateId} not found`);
+    }
+
+    const current = (latest.services ?? []).map(Number);
+    if (!current.includes(Number(serviceId))) return latest;
+
+    return this.updateServicesForFormTemplate(
+      latest.id,
+      artistId,
+      current.filter((id) => id !== Number(serviceId)),
+    );
+  }
+
+  /** Every form a client booking this service gets, of every kind. */
+  async getFormsForService(artistId: string, serviceId: number) {
+    return this.collectForms(artistId, [Number(serviceId)], { allTypes: true });
+  }
+
   @OnEvent('form-template.deleted', { async: true })
   async handleFilledFormSubmittedEvent(event: FormTemplateDeletedEvent) {
     /* checks if there are services the artists offers with no valid forms and removes it from the artist's services */
@@ -699,9 +917,12 @@ export class FormsService {
         }
       }
 
-      /* No valid form exists for these services */
+      /* No valid form exists for these services. A service the artist
+       * created stays: they made it on purpose and may add forms later. */
       const servicesToRemove = Object.keys(servicesToFormCountMap).filter(
-        (serviceId) => servicesToFormCountMap[serviceId] === 0,
+        (serviceId) =>
+          servicesToFormCountMap[serviceId] === 0 &&
+          !isCustomServiceId(Number(serviceId)),
       );
 
       if (servicesToRemove.length > 0) {

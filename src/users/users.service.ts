@@ -80,7 +80,6 @@ export class UsersService {
           businessPhoneNumber: dto.businessPhoneNumber,
           businessAddress: dto.businessAddress,
           website: dto.website ?? null,
-          logoUrl: dto.removeLogoUrl ? null : (dto.logoUrl ?? artist.logoUrl),
         },
       },
       { new: true },

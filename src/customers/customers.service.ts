@@ -14,6 +14,16 @@ import {
   UserDocument,
 } from 'src/database/schema';
 import { paginationMetaGenerator } from 'src/utils';
+import { literalPattern } from 'src/appointments/appointment-search';
+import {
+  AppointmentRow,
+  ClientRow,
+  ClientSummary,
+  emptySummary,
+  filterAndSortClients,
+  needsAllAppointments,
+  summarizeAppointments,
+} from './client-filters';
 import {
   CreateCustomerDto,
   CreateCustomerNoteDto,
@@ -279,89 +289,104 @@ export class CustomersService {
   ) {
     const { page = 1, limit = 10, name } = params;
     const skip = (page - 1) * limit;
+    const now = new Date();
+    const search = name?.trim();
+    const pattern = search ? literalPattern(search) : null;
 
-    const pipeline: PipelineStage[] = [
-      { $match: { artistId } },
-
-      {
-        $lookup: {
-          from: 'customers',
-          localField: 'customerId',
-          foreignField: 'id',
-          as: 'customer',
+    // every client of this artist that matches the search: just enough to
+    // filter, sort and pick a page
+    const rows: (ClientRow & { _id?: unknown })[] =
+      await this.relationshipModel.aggregate([
+        { $match: { artistId } },
+        {
+          $lookup: {
+            from: 'customers',
+            localField: 'customerId',
+            foreignField: 'id',
+            as: 'customer',
+          },
         },
-      },
-
-      { $unwind: '$customer' },
-
-      ...(name
-        ? [
-            {
-              $match: {
-                $or: [
-                  {
-                    'customer.info.client_name': {
-                      $regex: name,
-                      $options: 'i',
-                    },
-                  },
-                  { 'customer.email': { $regex: name, $options: 'i' } },
-                  {
-                    'customer.info.cell_phone': {
-                      $regex: name,
-                      $options: 'i',
-                    },
-                  },
+        { $unwind: '$customer' },
+        ...(pattern
+          ? [
+              {
+                $match: {
+                  $or: [
+                    { 'customer.info.client_name': pattern },
+                    { 'customer.name': pattern },
+                    { 'customer.email': pattern },
+                    { 'customer.info.cell_phone': pattern },
+                  ],
+                },
+              },
+            ]
+          : []),
+        {
+          $project: {
+            _id: 0,
+            customerId: 1,
+            addedAt: '$createdAt',
+            sortName: {
+              $toLower: {
+                $ifNull: [
+                  '$customer.info.client_name',
+                  { $ifNull: ['$customer.name', ''] },
                 ],
               },
             },
-          ]
-        : []),
-
-      // Normalize name for sorting
-      {
-        $addFields: {
-          sortName: {
-            $toLower: {
-              $ifNull: [
-                '$customer.info.client_name',
-                { $ifNull: ['$customer.name', ''] },
-              ],
-            },
           },
         },
-      },
+      ]);
 
-      // Sort BEFORE pagination
-      { $sort: { sortName: 1 } },
+    // one row per client, even if the link was saved twice
+    const seen = new Set<string>();
+    const clients = rows.filter(
+      (row) => !seen.has(row.customerId) && !!seen.add(row.customerId),
+    );
 
-      {
-        $facet: {
-          data: [
-            { $skip: skip },
-            { $limit: Number(limit) },
+    const options = {
+      activity: params.activity,
+      service: params.service,
+      formsPending: params.formsPending,
+      sort: params.sort,
+    };
+    const appointmentsOf = (customerIds?: string[]) =>
+      this.appointmentModel
+        .find(
+          {
+            artistId,
+            deleted: { $ne: true },
+            ...(customerIds ? { customerId: { $in: customerIds } } : {}),
+          },
+          { customerId: 1, date: 1, services: 1, signed: 1, completedAt: 1 },
+        )
+        .lean<AppointmentRow[]>();
 
-            // Restore old response structure
-            {
-              $replaceRoot: {
-                newRoot: '$customer',
-              },
-            },
-          ],
+    let summaries = new Map<string, ClientSummary>();
+    if (needsAllAppointments(options)) {
+      summaries = summarizeAppointments(await appointmentsOf(), now);
+    }
+    const matching = filterAndSortClients(clients, summaries, options, now);
+    const pageIds = matching
+      .slice(skip, skip + Number(limit))
+      .map((c) => c.customerId);
+    if (!needsAllAppointments(options) && pageIds.length) {
+      summaries = summarizeAppointments(await appointmentsOf(pageIds), now);
+    }
 
-          aggregation: [{ $count: 'count' }],
-        },
-      },
-    ];
-
-    const result = await this.relationshipModel.aggregate(pipeline);
-
-    const docCount = result[0]?.aggregation?.[0]?.count ?? 0;
-    const metadata = paginationMetaGenerator(docCount, page, limit);
+    const customers = pageIds.length
+      ? await this.customerModel.find({ id: { $in: pageIds } }).lean()
+      : [];
+    const byId = new Map(customers.map((c) => [c.id, c]));
 
     return {
-      metadata,
-      customers: result[0]?.data ?? [],
+      metadata: paginationMetaGenerator(matching.length, page, limit),
+      customers: pageIds
+        .filter((id) => byId.has(id))
+        .map((id) => ({
+          ...byId.get(id),
+          summary: summaries.get(id) ?? emptySummary(),
+        })),
     };
   }
 

@@ -193,7 +193,6 @@ export class FormLinksService {
       expiresAt: link.expiresAt,
       business: {
         name: artist.businessName,
-        logoUrl: artist.logoUrl ?? null,
       },
       client: { name: customer?.name ?? '', info },
       appointment: {

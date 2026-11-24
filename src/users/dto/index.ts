@@ -95,13 +95,4 @@ export class UpdateBusinessInfoDto {
   @IsString()
   @IsOptional()
   website?: string;
-
-  @IsUrl()
-  @IsString()
-  @IsOptional()
-  logoUrl?: string;
-
-  @IsBoolean()
-  @IsOptional()
-  removeLogoUrl?: boolean;
 }

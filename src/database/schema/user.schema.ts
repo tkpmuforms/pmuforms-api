@@ -104,9 +104,6 @@ class User {
   @Prop()
   website?: string;
 
-  @Prop()
-  logoUrl?: string;
-
   @Prop({
     enum: Object.values(SubscriptionPlan),
   })
@@ -176,6 +173,13 @@ class User {
   onboardingEmailsSent?: string[];
 
   /** unsubscribed from PMU Forms tips and onboarding emails */
+  /** paper-form scans used today (YYYY-MM-DD, UTC), to cap AI cost */
+  @Prop()
+  formScanDay?: string;
+
+  @Prop()
+  formScanCount?: number;
+
   @Prop()
   marketingEmailsOptOut?: boolean;
 }

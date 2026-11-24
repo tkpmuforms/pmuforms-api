@@ -2,6 +2,8 @@ import { Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
   IsArray,
+  IsIn,
+  Max,
   IsDate,
   IsInt,
   IsNotEmpty,
@@ -69,6 +71,53 @@ export class PaginationParamsDto {
   @IsInt({ message: 'Limit must be an integer.' })
   @Min(1, { message: 'Limit must be at least 1.' })
   limit?: number;
+}
+
+export const APPOINTMENT_STATUSES = ['pending', 'signed', 'completed'] as const;
+export type AppointmentStatusFilter = (typeof APPOINTMENT_STATUSES)[number];
+
+/** the artist's appointment list: paging plus search and filters */
+export class ArtistAppointmentsQueryDto extends PaginationParamsDto {
+  // what the web and mobile apps send; the same as limit
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  perPage?: number;
+
+  /** part of the client's name or email, or of a service name */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+
+  /** pending: forms not signed; signed: signed, not done; completed: done */
+  @IsOptional()
+  @IsIn(APPOINTMENT_STATUSES)
+  status?: AppointmentStatusFilter;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  service?: number;
+
+  /** on or after (the client sends its own start of today for "upcoming") */
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  from?: Date;
+
+  /** before */
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  to?: Date;
+
+  /** by date; newest first unless asc */
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sort?: 'asc' | 'desc';
 }
 
 export class EditAppointmentDto {

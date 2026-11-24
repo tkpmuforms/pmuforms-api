@@ -61,6 +61,13 @@ export const configSchema = z.object({
     z.string().optional(),
   ),
   OPENAI_MODEL: z.string().default('gpt-4.1-mini'),
+  // reads photos of paper forms into a draft form; a stronger vision model
+  // (e.g. gpt-4.1) reads handwriting and faint print better. Defaults to
+  // OPENAI_MODEL.
+  FORM_SCAN_MODEL: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().optional(),
+  ),
 
   // automatic client emails (form nudges, pre-care). Off unless 'true' so a
   // local or staging API pointed at real data never emails real clients.

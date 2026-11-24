@@ -10,12 +10,19 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, RootFilterQuery } from 'mongoose';
 import {
   AppointmentDocument,
+  CustomerDocument,
   FilledFormDocument,
   RelationshipDocument,
+  ServiceDocument,
   UserDocument,
   ProductUsageDocument,
 } from 'src/database/schema';
-import { EditAppointmentDto, PaginationParamsDto } from './dto';
+import {
+  ArtistAppointmentsQueryDto,
+  EditAppointmentDto,
+  PaginationParamsDto,
+} from './dto';
+import { artistAppointmentsFilter } from './appointment-search';
 import { paginationMetaGenerator } from 'src/utils';
 import { DateTime, IANAZone } from 'luxon';
 import { FormsService } from 'src/forms/forms.service';
@@ -45,6 +52,10 @@ export class AppointmentsService {
     private filledFormModel: Model<FilledFormDocument>,
     @InjectModel('product-usages')
     private productUsageModel: Model<ProductUsageDocument>,
+    @InjectModel('customers')
+    private customerModel: Model<CustomerDocument>,
+    @InjectModel('services')
+    private serviceModel: Model<ServiceDocument>,
   ) {}
 
   private checkAppointmentAuthorization(
@@ -88,15 +99,18 @@ export class AppointmentsService {
 
   async getAllArtistAppointments(
     artistId: string,
-    options: PaginationParamsDto,
+    options: ArtistAppointmentsQueryDto,
   ) {
-    const { page = 1, limit = 10 } = options;
+    const { page = 1 } = options;
+    // the apps send perPage
+    const limit = Math.min(options.limit ?? options.perPage ?? 10, 100);
     const skip = (page - 1) * limit;
 
-    const queryObject: RootFilterQuery<AppointmentDocument> = {
-      artistId,
-      deleted: false,
-    };
+    const queryObject = await artistAppointmentsFilter(artistId, options, {
+      appointments: this.appointmentModel,
+      customers: this.customerModel,
+      services: this.serviceModel,
+    });
 
     const docCount = await this.appointmentModel.countDocuments(queryObject);
 
@@ -105,7 +119,9 @@ export class AppointmentsService {
       .find(queryObject)
       .populate('filledForms', 'id status')
       .populate('serviceDetails', 'id service')
-      .sort({ date: 'descending' })
+      // the client's name, so the list needs no lookup per client
+      .populate('customer', 'id info.client_name info.avatar_url')
+      .sort({ date: options.sort === 'asc' ? 'ascending' : 'descending' })
       .skip(skip)
       .limit(limit);
     return { metadata, appointments };

@@ -481,7 +481,6 @@ export class ClientMessagesService {
     return {
       business: {
         name: this.signOff(appointment),
-        logoUrl: appointment.artist?.logoUrl ?? null,
       },
       clientFirstName: this.firstName(appointment),
       services: (appointment.serviceDetails ?? []).map((s) => s.service),

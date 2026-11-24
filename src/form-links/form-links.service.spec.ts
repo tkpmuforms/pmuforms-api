@@ -17,6 +17,7 @@ const TOKEN = 'test-token';
 const subscribedArtist = () => ({
   userId: 'artist-1',
   businessName: 'Luxe Beauty',
+  // an old logo still stored on the account is never sent to clients
   logoUrl: 'https://logo',
   stripeSubscriptionActive: true,
 });
@@ -236,10 +237,7 @@ describe('FormLinksService.getSession', () => {
 
     expect(session.completedFormIds).toEqual(['form-a']);
     expect(session.forms.map((f: any) => f.id)).toEqual(['form-a', 'form-b']);
-    expect(session.business).toEqual({
-      name: 'Luxe Beauty',
-      logoUrl: 'https://logo',
-    });
+    expect(session.business).toEqual({ name: 'Luxe Beauty' });
     expect(session.appointment.services).toEqual(['Microblading']);
     // only the details used to pre-fill client information
     expect(session.client.info).toEqual({

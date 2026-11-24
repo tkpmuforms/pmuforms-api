@@ -13,6 +13,7 @@ import {
   BookAnApppointmentAsArtistDto,
   BookAnApppointmentAsCustomerDto,
   EditAppointmentDto,
+  ArtistAppointmentsQueryDto,
   PaginationParamsDto,
   SignAppointmentDto,
 } from './dto';
@@ -49,7 +50,7 @@ export class AppointmentsController {
   async getAllArtistAppointments(
     @GetUser() user: UserDocument | CustomerDocument,
     @GetCurrentUserRole() userRole: UserRole,
-    @Query() options: PaginationParamsDto,
+    @Query() options: ArtistAppointmentsQueryDto,
   ) {
     // userId- pk in artist collection
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
