@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { GetUser, Public, Roles } from 'src/auth/decorator';
+import { ArtistSubscriptionRequired } from 'src/subscription/decorators';
 import { UserRole } from 'src/enums';
 import {
   SquareConnectQueryDto,
@@ -53,6 +54,7 @@ export class IntegrationsController {
   }
 
   @Roles(UserRole.ARTIST)
+  @ArtistSubscriptionRequired()
   @Get('/square/connect')
   async getSquareConnectUrl(
     @GetUser('userId') artistId: string,
@@ -77,12 +79,14 @@ export class IntegrationsController {
   }
 
   @Roles(UserRole.ARTIST)
+  @ArtistSubscriptionRequired()
   @Get('/square/services')
   async getSquareServices(@GetUser('userId') artistId: string) {
     return await this.integrationsService.getSquareServices(artistId);
   }
 
   @Roles(UserRole.ARTIST)
+  @ArtistSubscriptionRequired()
   @Get('/square/mappings')
   async getSquareMappings(@GetUser('userId') artistId: string) {
     const mappings = await this.integrationsService.getSquareMappings(artistId);
@@ -95,6 +99,7 @@ export class IntegrationsController {
    * Body is the array itself; send [] to clear all mappings.
    */
   @Roles(UserRole.ARTIST)
+  @ArtistSubscriptionRequired()
   @Put('/square/mappings')
   async saveSquareMappings(
     @GetUser('userId') artistId: string,

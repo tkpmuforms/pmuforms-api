@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { GetUser, Roles } from 'src/auth/decorator';
+import { ArtistSubscriptionRequired } from 'src/subscription/decorators';
 import { UserRole } from 'src/enums';
 import { CreatePaymentRequestDto, ListPaymentRequestsQueryDto } from './dto';
 import { PaymentRequestsService } from './payment-requests.service';
@@ -28,7 +29,12 @@ export class PaymentRequestsController {
     return { requests };
   }
 
-  /** Creates the Square link and (unless sendEmail is false) emails it to the client. */
+  /**
+   * Creates the Square link and (unless sendEmail is false) emails it to the
+   * client. Needs a subscription; without one an artist can still list, check
+   * and cancel what they already sent.
+   */
+  @ArtistSubscriptionRequired()
   @Post('/')
   create(
     @GetUser('userId') artistId: string,
@@ -37,6 +43,7 @@ export class PaymentRequestsController {
     return this.payments.create(artistId, dto);
   }
 
+  @ArtistSubscriptionRequired()
   @Post('/:id/send')
   resend(@GetUser('userId') artistId: string, @Param('id') id: string) {
     return this.payments.resend(artistId, id);

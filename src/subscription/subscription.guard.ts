@@ -6,7 +6,11 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { UserRole } from 'src/enums';
-import { SUBSCRIPTION_KEY } from './decorators';
+import {
+  ARTIST_SUBSCRIPTION_KEY,
+  ARTIST_SUBSCRIPTION_MESSAGE,
+  SUBSCRIPTION_KEY,
+} from './decorators';
 import { UserDocument } from 'src/database/schema';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -19,6 +23,20 @@ export class SubscriptionGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const artistMustSubscribe = this.reflector.getAllAndOverride<boolean>(
+      ARTIST_SUBSCRIPTION_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (artistMustSubscribe) {
+      const { userRole, user } = context.switchToHttp().getRequest();
+      if (
+        userRole === UserRole.ARTIST &&
+        !this.getSubscriptionStatus(user as UserDocument)
+      ) {
+        throw new ForbiddenException(ARTIST_SUBSCRIPTION_MESSAGE);
+      }
+    }
+
     const subscriptionBlock = this.reflector.getAllAndOverride<boolean>(
       SUBSCRIPTION_KEY,
       [context.getHandler(), context.getClass()],
@@ -61,6 +79,8 @@ export class SubscriptionGuard implements CanActivate {
   }
 
   getSubscriptionStatus(artist: UserDocument): boolean {
-    return artist.appStorePurchaseActive || artist.stripeSubscriptionActive;
+    return !!(
+      artist?.appStorePurchaseActive || artist?.stripeSubscriptionActive
+    );
   }
 }
