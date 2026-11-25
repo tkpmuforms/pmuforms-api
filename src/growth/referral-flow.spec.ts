@@ -12,6 +12,7 @@ import { OnboardingService } from './onboarding.service';
 import { AppConfigService } from 'src/config/config.service';
 import {
   CustomerSchema,
+  IntegrationSchema,
   RelationshipSchema,
   UserDocument,
   UserSchema,
@@ -139,6 +140,7 @@ describe('referral flow, end to end', () => {
           { name: 'users', schema: UserSchema },
           { name: 'customers', schema: CustomerSchema },
           { name: 'relationships', schema: RelationshipSchema },
+          { name: 'integrations', schema: IntegrationSchema },
         ]),
       ],
       controllers: [AuthController],

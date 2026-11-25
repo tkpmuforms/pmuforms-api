@@ -35,6 +35,30 @@ export interface WelcomeLinks {
   android: string;
 }
 
+/** The setup steps, the same in the welcome email and the day 1 checklist. */
+export const SETUP_STEPS = [
+  {
+    key: 'bookingApp',
+    path: '/integrations',
+    title: 'Connect your booking app, like Square',
+    text: 'New bookings add the client and send their forms automatically.',
+  },
+  {
+    key: 'services',
+    path: '/services',
+    title: 'Choose your services, or add your own',
+    text: 'The right forms are lined up for each one.',
+  },
+  {
+    key: 'signature',
+    path: '/profile/edit',
+    title: 'Add your signature',
+    text: "It's applied to each form after your client signs.",
+  },
+] as const;
+
+export type SetupStepKey = (typeof SETUP_STEPS)[number]['key'];
+
 const PURPLE = '#8e2d8e';
 const INK = '#1f1724';
 const MUTED = '#6b6472';
@@ -49,7 +73,7 @@ const cleanName = (name?: string | null) => {
 };
 
 /** "$19.99 off your first payment", "20% off your first 3 months", ... */
-const describeDiscount = (offer: WelcomeOffer) => {
+export const describeDiscount = (offer: WelcomeOffer) => {
   const amount =
     offer.amountOffCents != null
       ? money(offer.amountOffCents)
@@ -138,14 +162,20 @@ const button = (href: string, label: string) => `
     </tr>
   </table>`;
 
+/** One or two sentences (HTML) saying what the offer is and how to use it. */
+export const offerSentence = (offer: WelcomeOffer) => {
+  const discount = escapeHtml(describeDiscount(offer));
+  const free = isFreeMonth(offer) ? ', which makes your first month free' : '';
+  return offer.kind === 'referral'
+    ? `A fellow artist invited you, so you get <strong>${discount}</strong>${free}. It's applied automatically when you subscribe.`
+    : `Use code <strong>${escapeHtml(offer.code ?? '')}</strong> to get <strong>${discount}</strong>${free}. Enter it under Coupon code when you subscribe.`;
+};
+
 const offerBox = (offer: WelcomeOffer) => {
-  const discount = describeDiscount(offer);
-  const free = isFreeMonth(offer);
-  const headline = free ? 'Your first month is free' : `You get ${discount}`;
-  const how =
-    offer.kind === 'referral'
-      ? `A fellow artist invited you, so you get <strong>${escapeHtml(discount)}</strong>${free ? ', which makes your first month free' : ''}. It's applied automatically when you subscribe.`
-      : `Your code <strong>${escapeHtml(offer.code ?? '')}</strong> gets you <strong>${escapeHtml(discount)}</strong>${free ? ', which makes your first month free' : ''}. Enter it under Coupon code when you subscribe, if it isn't filled in already.`;
+  const headline = isFreeMonth(offer)
+    ? 'Your first month is free'
+    : `You get ${describeDiscount(offer)}`;
+  const how = offerSentence(offer);
   return `
   <tr>
     <td style="padding:0 32px 28px 32px;">
@@ -242,10 +272,7 @@ export function renderWelcomeEmail(
                     <p style="margin:0 0 4px 0;${FONT}font-size:18px;font-weight:700;color:${INK};">Get set up in 5 minutes</p>
                     <p style="margin:0 0 16px 0;${FONT}font-size:14px;line-height:1.5;color:${MUTED};">Your forms are ready to go. Make them yours:</p>
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                      ${step(1, `<a href="${escapeHtml(`${links.app}/profile/business-information`)}" style="color:${INK};font-weight:700;">Add your business name and logo</a><br/><span style="color:${MUTED};font-size:14px;">They appear on every form your clients see.</span>`)}
-                      ${step(2, `<a href="${escapeHtml(`${links.app}/services`)}" style="color:${INK};font-weight:700;">Choose the services you offer</a><br/><span style="color:${MUTED};font-size:14px;">The right forms are lined up for each one.</span>`)}
-                      ${step(3, `<a href="${escapeHtml(`${links.app}/profile/edit`)}" style="color:${INK};font-weight:700;">Add your signature</a><br/><span style="color:${MUTED};font-size:14px;">It's applied to each form after your client signs.</span>`)}
-                      ${step(4, `<a href="${escapeHtml(links.subscribe)}" style="color:${INK};font-weight:700;">Subscribe and share your form link</a><br/><span style="color:${MUTED};font-size:14px;">Put it in your booking confirmation, Instagram bio or texts.</span>`)}
+                      ${SETUP_STEPS.map((s, i) => step(i + 1, `<a href="${escapeHtml(links.app + s.path)}" style="color:${INK};font-weight:700;">${escapeHtml(s.title)}</a><br/><span style="color:${MUTED};font-size:14px;">${escapeHtml(s.text)}</span>`)).join('')}
                     </table>
                   </td>
                 </tr>

@@ -137,6 +137,10 @@ export const configSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  // Stripe promotion code offered to every new artist in the welcome and
+  // onboarding emails, unless a referral or their own code applies. Empty
+  // turns it off.
+  SIGNUP_PROMO_CODE: z.string().trim().default('PMUSTUDIO26'),
   // mailing address in the footer of marketing emails (required by US law
   // for commercial email); e.g. "PMU Forms, 123 Main St, Austin, TX 78701"
   COMPANY_POSTAL_ADDRESS: z.preprocess(

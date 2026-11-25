@@ -3,7 +3,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Model } from 'mongoose';
 import { AppConfigService } from 'src/config/config.service';
-import { UserDocument } from 'src/database/schema';
+import { IntegrationDocument, UserDocument } from 'src/database/schema';
+import { IntegrationStatus } from 'src/enums';
 import { promotionCodeProblem } from 'src/stripe/promo-codes';
 import { StripeService } from 'src/stripe/stripe.service';
 import { UtilsService } from 'src/utils/utils.service';
@@ -23,8 +24,6 @@ const IOS_APP_URL = 'https://apps.apple.com/us/app/pmu-forms/id1497270923';
 const ANDROID_APP_URL =
   'https://play.google.com/store/apps/details?id=com.pmuforms.mobile';
 
-const formatCents = (cents: number) => `$${(cents / 100).toFixed(2)}`;
-
 /**
  * Day 1, 3 and 7 emails to artists who signed up but haven't subscribed.
  * Only artists who signed up after this shipped get them (they have
@@ -37,6 +36,8 @@ export class OnboardingService {
 
   constructor(
     @InjectModel('users') private readonly users: Model<UserDocument>,
+    @InjectModel('integrations')
+    private readonly integrations: Model<IntegrationDocument>,
     private readonly utils: UtilsService,
     private readonly config: AppConfigService,
     private readonly stripe: StripeService,
@@ -95,11 +96,13 @@ export class OnboardingService {
   // ------------------------------------------------------------ welcome
 
   /**
-   * The discount a new artist can use: a fellow artist's referral, or the
-   * Stripe promotion code they signed up with (an academy's code link).
-   * Never throws: no offer is better than no welcome email.
+   * The discount a new artist can use, best first: a fellow artist's
+   * referral, the Stripe promotion code they signed up with (an academy's
+   * code link), or the code every new artist gets (SIGNUP_PROMO_CODE).
+   * Codes that are expired, used up or switched off are skipped. Never
+   * throws: no offer is better than no email.
    */
-  async welcomeOffer(artist: UserDocument): Promise<WelcomeOffer | null> {
+  async offerFor(artist: UserDocument): Promise<WelcomeOffer | null> {
     const reward = this.config.get('REFERRAL_REWARD_CENTS');
     if (artist.referredBy && !artist.referralDiscountUsedAt && reward > 0) {
       return {
@@ -110,8 +113,21 @@ export class OnboardingService {
       };
     }
 
-    const code = normalizeReferralCode(artist.acquisition?.ref);
-    if (!code) return null;
+    const codes = [
+      normalizeReferralCode(artist.acquisition?.ref),
+      normalizeReferralCode(this.config.get('SIGNUP_PROMO_CODE')),
+    ].filter((c): c is string => Boolean(c));
+    for (const code of new Set(codes)) {
+      const offer = await this.promotionOffer(code, artist.userId);
+      if (offer) return offer;
+    }
+    return null;
+  }
+
+  private async promotionOffer(
+    code: string,
+    userId: string,
+  ): Promise<WelcomeOffer | null> {
     try {
       const found = await this.stripe.findPromotionCode(code);
       if (!found || promotionCodeProblem(found.promo, found.coupon)) {
@@ -128,7 +144,7 @@ export class OnboardingService {
       };
     } catch (error) {
       this.logger.warn(
-        `Welcome offer lookup for ${artist.userId} failed: ${(error as Error).message}`,
+        `Offer lookup (${code}) for ${userId} failed: ${(error as Error).message}`,
       );
       return null;
     }
@@ -143,7 +159,7 @@ export class OnboardingService {
     const { subject, html } = renderWelcomeEmail(
       {
         businessName: artist.businessName,
-        offer: await this.welcomeOffer(artist),
+        offer: await this.offerFor(artist),
       },
       {
         app,
@@ -224,22 +240,24 @@ export class OnboardingService {
     if (claimed.modifiedCount !== 1) return false;
 
     const app = this.appUrl();
-    const referralDiscount =
-      artist.referredBy && !artist.referralDiscountUsedAt
-        ? formatCents(this.config.get('REFERRAL_REWARD_CENTS'))
-        : null;
+    const offer = await this.offerFor(artist);
     const name = artist.businessName?.trim();
     const { subject, html } = renderOnboardingEmail(
       step,
       {
         businessName: name,
         hasBusinessName: Boolean(name && !/^new business/i.test(name)),
-        hasServices: (artist.services ?? []).length > 0,
-        hasSignature: Boolean(artist.signature_url),
-        referralDiscount:
-          referralDiscount && this.config.get('REFERRAL_REWARD_CENTS') > 0
-            ? referralDiscount
-            : null,
+        done: {
+          bookingApp: Boolean(
+            await this.integrations.exists({
+              artistId: artist.userId,
+              status: IntegrationStatus.CONNECTED,
+            }),
+          ),
+          services: (artist.services ?? []).length > 0,
+          signature: Boolean(artist.signature_url),
+        },
+        offer,
       },
       {
         app,

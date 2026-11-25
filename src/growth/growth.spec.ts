@@ -3,7 +3,11 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { Model } from 'mongoose';
 import { AppConfigService } from 'src/config/config.service';
-import { UserDocument, UserSchema } from 'src/database/schema';
+import {
+  IntegrationSchema,
+  UserDocument,
+  UserSchema,
+} from 'src/database/schema';
 import { buildGrowthReport } from 'src/scripts/growth-report';
 import { StripeService } from 'src/stripe/stripe.service';
 import { StripeWebhookService } from 'src/subscription/stripe-webhook/stripe-webhook.service';
@@ -97,16 +101,23 @@ describe('onboarding email content', () => {
       {
         businessName: '<b>Glow</b>',
         hasBusinessName: true,
-        hasServices: true,
-        hasSignature: false,
-        referralDiscount: '$19.99',
+        done: { bookingApp: false, services: true, signature: false },
+        offer: {
+          kind: 'code',
+          code: 'PMUSTUDIO26',
+          amountOffCents: 1999,
+          percentOff: null,
+          duration: 'once',
+        },
       },
       links,
     );
     expect(subject).toContain('setup');
     expect(html).toContain('&lt;b&gt;Glow&lt;/b&gt;');
     expect(html).not.toContain('<b>Glow</b>');
+    expect(html).toContain('Use code <strong>PMUSTUDIO26</strong>');
     expect(html).toContain('$19.99 off your first payment');
+    expect(html).toContain('makes your first month free');
     expect(html).toContain('u=a&amp;t=b');
     expect(html).toContain('1 Main St');
   });
@@ -151,6 +162,10 @@ describe('welcome email content', () => {
       '$149.99',
       '$12.50/month, save 37%',
       'Unlock my form link',
+      'Connect your booking app, like Square',
+      '/integrations',
+      'Choose your services, or add your own',
+      'Add your signature',
       'u=a&amp;t=b',
       '1 Main St',
     ]) {
@@ -258,7 +273,10 @@ describe('referrals and onboarding (against MongoDB)', () => {
     moduleRef = await Test.createTestingModule({
       imports: [
         MongooseModule.forRoot(mongo.getUri(), { dbName: 'growth-test' }),
-        MongooseModule.forFeature([{ name: 'users', schema: UserSchema }]),
+        MongooseModule.forFeature([
+          { name: 'users', schema: UserSchema },
+          { name: 'integrations', schema: IntegrationSchema },
+        ]),
       ],
       providers: [
         ReferralsService,
@@ -434,7 +452,7 @@ describe('referrals and onboarding (against MongoDB)', () => {
       const call = utils.sendEmailOrThrow.mock.calls.find(
         ([o]) => o.to === a.email,
       )?.[0];
-      expect(call.subject).toBe('Your PMU Forms setup: 4 quick steps');
+      expect(call.subject).toBe('Your PMU Forms setup: 3 quick steps');
       expect(call.replyTo).toBe('contact@example.com');
       expect(call.headers['List-Unsubscribe']).toContain(
         '/api/growth/unsubscribe?u=',
@@ -446,6 +464,29 @@ describe('referrals and onboarding (against MongoDB)', () => {
       expect(
         utils.sendEmailOrThrow.mock.calls.find(([o]) => o.to === a.email),
       ).toBeUndefined();
+    });
+
+    it('ticks off the booking app once Square is connected', async () => {
+      const a = await artist({
+        onboardingEmailsStartedAt: signedUp(26),
+        services: [{ id: 1, service: 'Microblading' }],
+      });
+      await moduleRef.get(getModelToken('integrations')).create({
+        id: `int-${a.userId}`,
+        artistId: a.userId,
+        provider: 'square',
+        status: 'connected',
+      });
+      await onboarding.runDue(now);
+      const html: string = utils.sendEmailOrThrow.mock.calls.find(
+        ([o]) => o.to === a.email,
+      )?.[0].message;
+      const done = (title: string) =>
+        new RegExp(`line-through;">${title}</span>`).test(html);
+      expect(done('Connect your booking app, like Square')).toBe(true);
+      expect(done('Choose your services, or add your own')).toBe(true);
+      expect(done('Add your signature')).toBe(false);
+      expect(html).toContain('https://artist.pmuforms.com/profile/edit');
     });
 
     it('skips subscribers, unsubscribed artists and accounts from before', async () => {
@@ -542,6 +583,79 @@ describe('referrals and onboarding (against MongoDB)', () => {
         '/api/growth/unsubscribe?u=',
       );
       expect(mail(plain.email).replyTo).toBe('contact@example.com');
+    });
+
+    it('offers the signup code to everyone else, after their own code', async () => {
+      config.SIGNUP_PROMO_CODE = 'PMUSTUDIO26';
+      try {
+        const promo = (code: string, amountOff: number) => ({
+          promo: {
+            code,
+            active: true,
+            expires_at: null,
+            max_redemptions: null,
+            times_redeemed: 0,
+          },
+          coupon: { valid: true, amount_off: amountOff, duration: 'once' },
+        });
+        stripe.findPromotionCode.mockImplementation(async (c: string) =>
+          c === 'PMUSTUDIO26'
+            ? promo('PMUSTUDIO26', 1999)
+            : c === 'AZPMUACADEMY'
+              ? promo('AZPMUACADEMY', 1999)
+              : null,
+        );
+        const plain = await artist();
+        const academy = await artist({
+          acquisition: { platform: 'web', ref: 'AZPMUACADEMY' },
+        });
+        const badCode = await artist({
+          acquisition: { platform: 'web', ref: 'NOPE123' },
+        });
+        expect((await onboarding.offerFor(plain))?.code).toBe('PMUSTUDIO26');
+        expect((await onboarding.offerFor(academy))?.code).toBe('AZPMUACADEMY');
+        expect((await onboarding.offerFor(badCode))?.code).toBe('PMUSTUDIO26');
+
+        // used up: no offer rather than a code that won't work
+        stripe.findPromotionCode.mockResolvedValue({
+          ...promo('PMUSTUDIO26', 1999),
+          promo: {
+            ...promo('PMUSTUDIO26', 1999).promo,
+            max_redemptions: 1,
+            times_redeemed: 1,
+          },
+        });
+        expect(await onboarding.offerFor(plain)).toBeNull();
+      } finally {
+        delete config.SIGNUP_PROMO_CODE;
+      }
+    });
+
+    it('puts the signup code in the day 1 email too', async () => {
+      config.SIGNUP_PROMO_CODE = 'PMUSTUDIO26';
+      try {
+        stripe.findPromotionCode.mockResolvedValue({
+          promo: {
+            code: 'PMUSTUDIO26',
+            active: true,
+            expires_at: null,
+            max_redemptions: null,
+            times_redeemed: 0,
+          },
+          coupon: { valid: true, amount_off: 1999, duration: 'once' },
+        });
+        const a = await artist({
+          onboardingEmailsStartedAt: new Date(Date.now() - 25 * HOUR),
+        });
+        await onboarding.runDue(new Date());
+        const call = utils.sendEmailOrThrow.mock.calls.find(
+          ([o]) => o.to === a.email,
+        )?.[0];
+        expect(call.subject).toBe('Your PMU Forms setup: 3 quick steps');
+        expect(call.message).toContain('Use code <strong>PMUSTUDIO26</strong>');
+      } finally {
+        delete config.SIGNUP_PROMO_CODE;
+      }
     });
 
     it('still welcomes the artist when the code lookup fails', async () => {

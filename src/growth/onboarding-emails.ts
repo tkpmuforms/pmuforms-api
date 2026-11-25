@@ -1,4 +1,10 @@
 import { escapeHtml } from 'src/utils/html';
+import {
+  offerSentence,
+  SETUP_STEPS,
+  SetupStepKey,
+  WelcomeOffer,
+} from './welcome-email';
 
 export type OnboardingStep = 'day-1' | 'day-3' | 'day-7';
 
@@ -16,10 +22,10 @@ export const LATE_LIMIT_HOURS = 48;
 export interface OnboardingFacts {
   businessName?: string | null;
   hasBusinessName: boolean;
-  hasServices: boolean;
-  hasSignature: boolean;
-  /** referred by another artist and hasn't used the discount */
-  referralDiscount: string | null;
+  /** setup steps already done */
+  done: Record<SetupStepKey, boolean>;
+  /** a referral, their own code, or the code every new artist gets */
+  offer: WelcomeOffer | null;
 }
 
 export interface OnboardingLinks {
@@ -67,8 +73,8 @@ const check = (done: boolean, text: string, href: string) =>
    </li>`;
 
 const discountLine = (facts: OnboardingFacts) =>
-  facts.referralDiscount
-    ? `<p style="${P}background:#f7eef9;border-radius:8px;padding:12px 14px;">Because a fellow artist invited you, you get <strong>${escapeHtml(facts.referralDiscount)} off your first payment</strong> when you subscribe in the web app. It's applied automatically.</p>`
+  facts.offer
+    ? `<p style="${P}background:#f7eef9;border-radius:8px;padding:12px 14px;">&#127873; ${offerSentence(facts.offer)}</p>`
     : '';
 
 export function renderOnboardingEmail(
@@ -78,15 +84,12 @@ export function renderOnboardingEmail(
 ): { subject: string; html: string } {
   if (step === 'day-1') {
     return {
-      subject: 'Your PMU Forms setup: 4 quick steps',
+      subject: 'Your PMU Forms setup: 3 quick steps',
       html: layout(
         `<p style="${P}">${greeting(facts)}</p>
          <p style="${P}">Welcome to PMU Forms! Most artists finish setting up in about 5 minutes. Here's where you are:</p>
          <ul style="margin:0 0 8px 0;padding:0;">
-           ${check(facts.hasBusinessName, 'Add your business name (it appears on every form)', `${links.app}/profile/business-information`)}
-           ${check(facts.hasServices, 'Choose the services you offer, so the right forms are ready', `${links.app}/services`)}
-           ${check(facts.hasSignature, 'Add your signature, applied after each client signs', `${links.app}/profile/edit`)}
-           ${check(false, 'Subscribe to share your form link with clients', links.subscribe)}
+           ${SETUP_STEPS.map((s) => check(facts.done[s.key], s.title, links.app + s.path)).join('')}
          </ul>
          ${discountLine(facts)}
          ${button(links.app, 'Finish setting up')}`,
