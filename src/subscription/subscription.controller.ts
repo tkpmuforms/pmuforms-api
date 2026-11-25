@@ -144,6 +144,12 @@ export class SubscriptionController {
     return subscription;
   }
 
+  /** undo a cancellation before the paid period ends */
+  @Post('/stripe/resume-subscription')
+  resumeSubscription(@GetUser('userId') artistId: string) {
+    return this.subscriptionService.resumeSubscription(artistId);
+  }
+
   /** what a code from a link or QR code is worth, before signing in */
   @Public()
   @Get('/codes/:code')

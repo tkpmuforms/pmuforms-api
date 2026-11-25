@@ -17,6 +17,7 @@ import {
 import { renderOnboardingEmail } from './onboarding-emails';
 import { OnboardingService } from './onboarding.service';
 import { ARTIST_PAID_EVENT, ReferralsService } from './referrals.service';
+import { renderWelcomeEmail, WelcomeOffer } from './welcome-email';
 
 jest.setTimeout(120_000);
 
@@ -111,6 +112,107 @@ describe('onboarding email content', () => {
   });
 });
 
+describe('welcome email content', () => {
+  const links = {
+    app: 'https://artist.pmuforms.com',
+    subscribe: 'https://artist.pmuforms.com/profile/payment',
+    unsubscribe: 'https://api.example.com/api/growth/unsubscribe?u=a&t=b',
+    postalAddress: 'PMU Forms, 1 Main St, Austin, TX',
+    logo: 'https://pmuforms.com/icon-192.png',
+    ios: 'https://apps.apple.com/us/app/pmu-forms/id1497270923',
+    android:
+      'https://play.google.com/store/apps/details?id=com.pmuforms.mobile',
+  };
+  const code = (overrides: Partial<WelcomeOffer> = {}): WelcomeOffer => ({
+    kind: 'code',
+    code: 'PMUSTUDIO26',
+    amountOffCents: 1999,
+    percentOff: null,
+    duration: 'once',
+    ...overrides,
+  });
+
+  it('sells the app with current prices and no outdated claims', () => {
+    const { subject, html } = renderWelcomeEmail(
+      { businessName: 'New Business', offer: null },
+      links,
+    );
+    expect(subject).toBe(
+      'Welcome to PMU Forms: less paperwork, more time for your art',
+    );
+    expect(html).toContain('Welcome to PMU Forms!');
+    expect(html).not.toContain('New Business');
+    for (const text of [
+      'Square payment link',
+      'aftercare',
+      'Healing check-ins',
+      'pigment',
+      '$19.99',
+      '$149.99',
+      '$12.50/month, save 37%',
+      'Unlock my form link',
+      'u=a&amp;t=b',
+      '1 Main St',
+    ]) {
+      expect(html).toContain(text);
+    }
+    expect(html).not.toMatch(/money-back|guarantee|HIPAA|complian|\/week/i);
+    expect(html).not.toContain('Your offer');
+  });
+
+  it('greets the business by name, escaped', () => {
+    const { html } = renderWelcomeEmail(
+      { businessName: '<b>Glow</b>', offer: null },
+      links,
+    );
+    expect(html).toContain('Welcome to PMU Forms, &lt;b&gt;Glow&lt;/b&gt;!');
+    expect(html).not.toContain('<b>Glow</b>');
+  });
+
+  it('shows a saved code as a free first month', () => {
+    const { subject, html } = renderWelcomeEmail(
+      { businessName: null, offer: code() },
+      links,
+    );
+    expect(subject).toBe('Welcome to PMU Forms: your first month is free');
+    expect(html).toContain('Your first month is free');
+    expect(html).toContain('<strong>PMUSTUDIO26</strong>');
+    expect(html).toContain('$19.99 off your first payment');
+    expect(html).toContain('Claim my free month');
+  });
+
+  it('describes smaller and longer discounts without promising a free month', () => {
+    const percent = renderWelcomeEmail(
+      { offer: code({ amountOffCents: null, percentOff: 20 }) },
+      links,
+    );
+    expect(percent.subject).not.toContain('free');
+    expect(percent.html).toContain('You get 20% off your first payment');
+    expect(percent.html).toContain('Unlock my form link');
+
+    const repeating = renderWelcomeEmail(
+      {
+        offer: code({
+          amountOffCents: 500,
+          duration: 'repeating',
+          durationInMonths: 3,
+        }),
+      },
+      links,
+    );
+    expect(repeating.html).toContain('$5 off each of your first 3 months');
+  });
+
+  it('tells referred artists the discount is automatic', () => {
+    const { html } = renderWelcomeEmail(
+      { offer: { ...code(), kind: 'referral', code: undefined } },
+      links,
+    );
+    expect(html).toContain('A fellow artist invited you');
+    expect(html).toContain('applied automatically');
+  });
+});
+
 describe('referrals and onboarding (against MongoDB)', () => {
   let mongo: MongoMemoryServer;
   let moduleRef: TestingModule;
@@ -150,6 +252,7 @@ describe('referrals and onboarding (against MongoDB)', () => {
     stripe = {
       creditCustomerBalance: jest.fn(),
       createStripeCustomer: jest.fn(),
+      findPromotionCode: jest.fn(),
     };
     utils = { sendEmailOrThrow: jest.fn() };
     moduleRef = await Test.createTestingModule({
@@ -397,6 +500,60 @@ describe('referrals and onboarding (against MongoDB)', () => {
       utils.sendEmailOrThrow.mockResolvedValue(undefined);
       const sent = await onboarding.runDue(now);
       expect(sent).toContainEqual({ userId: a.userId, step: 'day-1' });
+    });
+
+    it('sends the welcome email with the offer the artist signed up with', async () => {
+      const referrer = await artist();
+      const friend = await artist({ referredBy: referrer.userId });
+      const coded = await artist({
+        acquisition: { platform: 'web', ref: 'PMUSTUDIO26' },
+      });
+      const plain = await artist({
+        acquisition: { platform: 'web', ref: 'UNKNOWN1' },
+      });
+      stripe.findPromotionCode.mockImplementation(async (c: string) =>
+        c === 'PMUSTUDIO26'
+          ? {
+              promo: {
+                code: 'PMUSTUDIO26',
+                active: true,
+                expires_at: null,
+                max_redemptions: 100,
+                times_redeemed: 0,
+              },
+              coupon: { valid: true, amount_off: 1999, duration: 'once' },
+            }
+          : null,
+      );
+
+      for (const a of [friend, coded, plain]) {
+        expect(await onboarding.sendWelcome(a.userId)).toBe(true);
+      }
+      const mail = (to: string) =>
+        utils.sendEmailOrThrow.mock.calls.find(([o]) => o.to === to)?.[0];
+
+      expect(mail(friend.email).message).toContain(
+        'A fellow artist invited you',
+      );
+      expect(mail(coded.email).subject).toContain('first month is free');
+      expect(mail(coded.email).message).toContain('PMUSTUDIO26');
+      expect(mail(plain.email).message).not.toContain('Your offer');
+      expect(mail(plain.email).headers['List-Unsubscribe']).toContain(
+        '/api/growth/unsubscribe?u=',
+      );
+      expect(mail(plain.email).replyTo).toBe('contact@example.com');
+    });
+
+    it('still welcomes the artist when the code lookup fails', async () => {
+      const a = await artist({
+        acquisition: { platform: 'web', ref: 'PMUSTUDIO26' },
+      });
+      stripe.findPromotionCode.mockRejectedValue(new Error('stripe down'));
+      expect(await onboarding.sendWelcome(a.userId)).toBe(true);
+      const call = utils.sendEmailOrThrow.mock.calls.find(
+        ([o]) => o.to === a.email,
+      )?.[0];
+      expect(call.message).not.toContain('Your offer');
     });
 
     it('unsubscribes only with a valid link', async () => {

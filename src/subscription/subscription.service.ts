@@ -434,8 +434,11 @@ export class SubscriptionService {
         `Artist ${artistId} does not have an active subscription, create a subscription.`,
       );
     }
+    // the first invoice and the code used, so the payment page can say
+    // "first month free with PMUSTUDIO26"
     return await this.stripeService.getSubscription(
       artist.stripeSubscriptionId,
+      { expand: ['latest_invoice', 'discounts.promotion_code'] },
     );
   }
 
@@ -534,6 +537,37 @@ export class SubscriptionService {
     });
 
     return updatedSubscription;
+  }
+
+  /**
+   * Undoes a cancellation while the paid period is still running: the plan
+   * carries on and renews as before.
+   */
+  async resumeSubscription(artistId: string) {
+    const artist = await this.userModel.findOne({ userId: artistId });
+    if (!artist) {
+      throw new NotFoundException(`artist with id ${artistId} not found`);
+    }
+    if (!artist.stripeSubscriptionId) {
+      throw new BadRequestException("You don't have a subscription to resume.");
+    }
+
+    const subscription = await this.stripeService.getSubscription(
+      artist.stripeSubscriptionId,
+    );
+    if (!['active', 'trialing', 'past_due'].includes(subscription.status)) {
+      throw new BadRequestException(
+        'Your subscription has ended. Choose a plan to subscribe again.',
+      );
+    }
+    if (!subscription.cancel_at_period_end && !subscription.cancel_at) {
+      return subscription;
+    }
+
+    return await this.stripeService.updateSubscription({
+      subscriptionId: artist.stripeSubscriptionId,
+      cancelAtPeriodEnd: false,
+    });
   }
 
   async getPlans() {

@@ -8,6 +8,7 @@ import { Model } from 'mongoose';
 import request from 'supertest';
 import { AuthController } from 'src/auth/auth.controller';
 import { AuthService } from 'src/auth/auth.service';
+import { OnboardingService } from './onboarding.service';
 import { AppConfigService } from 'src/config/config.service';
 import {
   CustomerSchema,
@@ -144,6 +145,7 @@ describe('referral flow, end to end', () => {
       providers: [
         AuthService,
         ReferralsService,
+        OnboardingService,
         SubscriptionService,
         StripeWebhookService,
         JwtService,

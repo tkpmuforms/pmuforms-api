@@ -18,9 +18,8 @@ import { UserRole } from 'src/enums';
 import { UtilsService } from 'src/utils/utils.service';
 import { ChangePasswordDto } from './dto';
 import { sanitizeAcquisition } from 'src/growth/attribution';
+import { OnboardingService } from 'src/growth/onboarding.service';
 import { ReferralsService } from 'src/growth/referrals.service';
-import path from 'node:path';
-import { readFileSync } from 'node:fs';
 
 @Injectable()
 export class AuthService {
@@ -34,6 +33,7 @@ export class AuthService {
     private firebaseService: FirebaseService,
     private util: UtilsService,
     private referrals: ReferralsService,
+    private onboarding: OnboardingService,
   ) {}
 
   private async signToken(userId: string, role: UserRole, artistId?: string) {
@@ -114,10 +114,8 @@ export class AuthService {
     await artist.save();
 
     if (userCreated) {
-      // send welcome email
-      this.sendWelcomeEmailV2(artist.email).catch((err) => {
+      this.onboarding.sendWelcome(artist.userId).catch((err) => {
         console.error('Error sending welcome email:', err.message);
-        console.error(err);
       });
     }
 
@@ -266,48 +264,6 @@ export class AuthService {
     await this.sendEmailVerificationLink(email, link);
 
     return { message: 'Email Sent' };
-  }
-
-  private async sendWelcomeEmail(email: string, businessName?: string) {
-    const businessNameToUse =
-      !businessName || businessName === 'New Business' ? '' : businessName;
-    const subject = 'Welcome to PMU Forms – Let’s Get You Set Up!';
-    const message = `
-    <p>Hi <strong>${businessNameToUse}</strong>,</p>
-    <p>Thanks for signing up with PMU Forms — we’re excited to have you on board!</p>
-    <p>Just checking in to see if you need help getting started or would like a quick walkthrough of the app. We’re here to support you every step of the way.</p>
-    <p>To get the most out of your account, here are the next steps:</p>
-    <ol>
-      <li>Update your business name – this shows up on all your forms.</li>
-      <li>Add your signature – it will be auto-applied after a client completes a form.</li>
-      <li>Add your services – so you can preview and organize your ready-to-use forms.</li>
-      <li>Subscribe – to unlock your personalized form link to share with clients.</li>
-    </ol>
-    <p>If you’re running into any issues or want a demo, just hit reply — happy to help!</p>
-    <p>Warmly,<br/>PMU Forms Team.</p>
-  `;
-
-    await this.util.sendEmail({
-      to: email,
-      subject,
-      message,
-    });
-  }
-
-  private async sendWelcomeEmailV2(email: string) {
-    const subject = 'Welcome to PMU Forms – Let’s Get You Set Up!';
-    const htmlPath = path.join(
-      __dirname,
-      '../utils/email-templates/artist-welcome-email.html',
-    );
-
-    const htmlContent = readFileSync(htmlPath, 'utf-8');
-
-    await this.util.sendEmail({
-      to: email,
-      subject,
-      message: htmlContent,
-    });
   }
 
   async changePassword(userId: string, dto: ChangePasswordDto) {

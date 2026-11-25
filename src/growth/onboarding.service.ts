@@ -4,16 +4,24 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Model } from 'mongoose';
 import { AppConfigService } from 'src/config/config.service';
 import { UserDocument } from 'src/database/schema';
+import { promotionCodeProblem } from 'src/stripe/promo-codes';
+import { StripeService } from 'src/stripe/stripe.service';
 import { UtilsService } from 'src/utils/utils.service';
+import { normalizeReferralCode } from './attribution';
 import {
   LATE_LIMIT_HOURS,
   ONBOARDING_STEPS,
   OnboardingStep,
   renderOnboardingEmail,
 } from './onboarding-emails';
+import { renderWelcomeEmail, WelcomeOffer } from './welcome-email';
 
 const HOUR = 60 * 60 * 1000;
 const DEFAULT_ARTIST_APP = 'https://artist.pmuforms.com';
+const LOGO_URL = 'https://pmuforms.com/icon-192.png';
+const IOS_APP_URL = 'https://apps.apple.com/us/app/pmu-forms/id1497270923';
+const ANDROID_APP_URL =
+  'https://play.google.com/store/apps/details?id=com.pmuforms.mobile';
 
 const formatCents = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
@@ -31,6 +39,7 @@ export class OnboardingService {
     @InjectModel('users') private readonly users: Model<UserDocument>,
     private readonly utils: UtilsService,
     private readonly config: AppConfigService,
+    private readonly stripe: StripeService,
   ) {}
 
   // ------------------------------------------------------------ unsubscribe
@@ -74,6 +83,90 @@ export class OnboardingService {
       '',
     );
   }
+
+  private unsubscribeHeaders(userId: string) {
+    const unsubscribe = this.unsubscribeUrl(userId);
+    return {
+      'List-Unsubscribe': `<${unsubscribe}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    };
+  }
+
+  // ------------------------------------------------------------ welcome
+
+  /**
+   * The discount a new artist can use: a fellow artist's referral, or the
+   * Stripe promotion code they signed up with (an academy's code link).
+   * Never throws: no offer is better than no welcome email.
+   */
+  async welcomeOffer(artist: UserDocument): Promise<WelcomeOffer | null> {
+    const reward = this.config.get('REFERRAL_REWARD_CENTS');
+    if (artist.referredBy && !artist.referralDiscountUsedAt && reward > 0) {
+      return {
+        kind: 'referral',
+        amountOffCents: reward,
+        percentOff: null,
+        duration: 'once',
+      };
+    }
+
+    const code = normalizeReferralCode(artist.acquisition?.ref);
+    if (!code) return null;
+    try {
+      const found = await this.stripe.findPromotionCode(code);
+      if (!found || promotionCodeProblem(found.promo, found.coupon)) {
+        return null;
+      }
+      const { coupon } = found;
+      return {
+        kind: 'code',
+        code: found.promo.code,
+        amountOffCents: coupon.amount_off ?? null,
+        percentOff: coupon.percent_off ?? null,
+        duration: coupon.duration,
+        durationInMonths: coupon.duration_in_months ?? null,
+      };
+    } catch (error) {
+      this.logger.warn(
+        `Welcome offer lookup for ${artist.userId} failed: ${(error as Error).message}`,
+      );
+      return null;
+    }
+  }
+
+  /** Sent once, right after the artist's account is created. */
+  async sendWelcome(userId: string) {
+    const artist = await this.users.findOne({ userId });
+    if (!artist?.email) return false;
+
+    const app = this.appUrl();
+    const { subject, html } = renderWelcomeEmail(
+      {
+        businessName: artist.businessName,
+        offer: await this.welcomeOffer(artist),
+      },
+      {
+        app,
+        subscribe: `${app}/profile/payment`,
+        unsubscribe: this.unsubscribeUrl(artist.userId),
+        postalAddress: this.config.get('COMPANY_POSTAL_ADDRESS'),
+        logo: LOGO_URL,
+        ios: IOS_APP_URL,
+        android: ANDROID_APP_URL,
+      },
+    );
+
+    await this.utils.sendEmailOrThrow({
+      to: artist.email,
+      subject,
+      message: html,
+      replyTo: this.config.get('CONTACT_US_EMAIL'),
+      headers: this.unsubscribeHeaders(artist.userId),
+    });
+    return true;
+  }
+
+  // ------------------------------------------------------------ onboarding
 
   /** Which step (if any) is due for this artist right now. */
   dueStep(artist: UserDocument, now = new Date()): OnboardingStep | null {
@@ -156,17 +249,13 @@ export class OnboardingService {
       },
     );
 
-    const unsubscribe = this.unsubscribeUrl(artist.userId);
     try {
       await this.utils.sendEmailOrThrow({
         to: artist.email,
         subject,
         message: html,
         replyTo: this.config.get('CONTACT_US_EMAIL'),
-        headers: {
-          'List-Unsubscribe': `<${unsubscribe}>`,
-          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-        },
+        headers: this.unsubscribeHeaders(artist.userId),
       });
     } catch (error) {
       // not sent: let the next run try again while it's still on time
