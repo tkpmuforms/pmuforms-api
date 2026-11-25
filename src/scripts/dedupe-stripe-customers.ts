@@ -142,9 +142,6 @@ async function main() {
     }
     const unlinkedPaying = [...paying].filter((id) => !linked.has(id));
     if (linked.size === 0 || unlinkedPaying.length > 0) {
-      console.log('unlinkedPaying', unlinkedPaying);
-      console.log('paying', paying);
-      console.log('linked', linked);
       console.log(
         `${unlinkedPaying.length} of ${paying.size} paying customers aren't linked to an artist in this database, so it isn't the production database. Run this with the production MONGO_URI. Nothing was changed.`,
       );
