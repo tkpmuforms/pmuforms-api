@@ -77,7 +77,7 @@ describe('referral flow, end to end', () => {
     },
   };
   const stripe = {
-    createStripeCustomer: jest.fn(),
+    findOrCreateCustomer: jest.fn(),
     attachPaymentMethodToCustomer: jest.fn(),
     updateDefaultPaymentMethod: jest.fn(),
     ensureReferralCoupon: jest.fn(),
@@ -201,7 +201,7 @@ describe('referral flow, end to end', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    stripe.createStripeCustomer.mockResolvedValue({ id: 'cus_friend' });
+    stripe.findOrCreateCustomer.mockResolvedValue({ id: 'cus_friend' });
     stripe.ensureReferralCoupon.mockResolvedValue('referral-1999-once');
     stripe.createStripeSubscription.mockResolvedValue({
       id: 'sub_friend',
@@ -353,7 +353,7 @@ describe('referral flow, end to end', () => {
       // a referral code is never looked up as a Stripe promotion code
       expect(stripe.validateStripeCoupon).not.toHaveBeenCalled();
 
-      stripe.createStripeCustomer.mockResolvedValue({ id: 'cus_friend3' });
+      stripe.findOrCreateCustomer.mockResolvedValue({ id: 'cus_friend3' });
       stripe.createStripeSubscription.mockResolvedValue({ id: 'sub_friend3' });
       await subscriptions.createStripeSubscription('friend-3', {
         priceId: 'price_month',

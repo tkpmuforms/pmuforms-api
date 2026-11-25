@@ -266,7 +266,7 @@ describe('referrals and onboarding (against MongoDB)', () => {
     mongo = await MongoMemoryServer.create({ binary: { version: '7.0.14' } });
     stripe = {
       creditCustomerBalance: jest.fn(),
-      createStripeCustomer: jest.fn(),
+      findOrCreateCustomer: jest.fn(),
       findPromotionCode: jest.fn(),
     };
     utils = { sendEmailOrThrow: jest.fn() };
@@ -420,7 +420,7 @@ describe('referrals and onboarding (against MongoDB)', () => {
         appStorePurchaseActive: true,
       });
       const friend = await artist({ referredBy: referrer.userId });
-      stripe.createStripeCustomer.mockResolvedValue({ id: 'cus_new' });
+      stripe.findOrCreateCustomer.mockResolvedValue({ id: 'cus_new' });
 
       await referrals.rewardReferrer(friend.userId);
 

@@ -221,7 +221,16 @@ export class ReferralsService {
   /** Credit needs a Stripe customer, even for artists who pay through the App Store. */
   private async stripeCustomerFor(artist: UserDocument): Promise<string> {
     if (artist.stripeCustomerId) return artist.stripeCustomerId;
-    const customer = await this.stripe.createStripeCustomer(artist);
+    const customer = await this.stripe.findOrCreateCustomer(
+      artist,
+      async (customerId) =>
+        Boolean(
+          await this.users.exists({
+            stripeCustomerId: customerId,
+            userId: { $ne: artist.userId },
+          }),
+        ),
+    );
     await this.users.updateOne(
       { _id: artist._id, stripeCustomerId: { $in: [null, undefined, ''] } },
       { $set: { stripeCustomerId: customer.id } },

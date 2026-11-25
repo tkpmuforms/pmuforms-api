@@ -76,6 +76,74 @@ export class StripeService {
     }
   }
 
+  /**
+   * The artist's Stripe customer: one that already has their email, or else
+   * a new one. Without the email check an artist could end up with several,
+   * e.g. after a second account with the same email, a database that didn't
+   * have the id, or a retry after the 24-hour idempotency window.
+   *
+   * `isTaken` says whether another artist in our database already uses a
+   * customer; those are never reused.
+   */
+  async findOrCreateCustomer(
+    artist: UserDocument,
+    isTaken: (customerId: string) => Promise<boolean> = async () => false,
+  ): Promise<Stripe.Customer> {
+    const existing = await this.customerWithEmail(artist, isTaken);
+    if (existing) return existing;
+    return this.createStripeCustomer(artist);
+  }
+
+  /** An existing customer with the artist's email, best match first. */
+  private async customerWithEmail(
+    artist: UserDocument,
+    isTaken: (customerId: string) => Promise<boolean>,
+  ): Promise<Stripe.Customer | null> {
+    const email = artist.email?.trim();
+    if (!email) return null;
+    try {
+      // Stripe matches the email exactly, case included
+      const found = new Map<string, Stripe.Customer>();
+      for (const value of new Set([email, email.toLowerCase()])) {
+        const page = await this.stripe.customers.list({
+          email: value,
+          limit: 20,
+        });
+        for (const customer of page.data) found.set(customer.id, customer);
+      }
+      // this artist's own customer first, then the oldest
+      const mine = (c: Stripe.Customer) =>
+        c.metadata?.userId === artist.userId ? 0 : 1;
+      const candidates = [...found.values()].sort(
+        (a, b) => mine(a) - mine(b) || a.created - b.created,
+      );
+
+      for (const customer of candidates) {
+        if (await isTaken(customer.id)) continue;
+        if (customer.metadata?.userId !== artist.userId) {
+          await this.stripe.customers
+            .update(customer.id, { metadata: { userId: artist.userId } })
+            .catch((error: unknown) =>
+              this.logger.warn(
+                `Couldn't tag Stripe customer ${customer.id}: ${(error as Error)?.message}`,
+              ),
+            );
+        }
+        this.logger.log(
+          `Reusing Stripe customer ${customer.id} for artist ${artist.userId}`,
+        );
+        return customer;
+      }
+      return null;
+    } catch (error: unknown) {
+      // a failed lookup mustn't stop the artist paying
+      this.logger.warn(
+        `Stripe customer lookup for ${artist.userId} failed: ${(error as Error)?.message}`,
+      );
+      return null;
+    }
+  }
+
   async createStripeCustomer(artist: UserDocument) {
     try {
       const stripeCustomer = await this.stripe.customers.create(

@@ -210,8 +210,16 @@ export class SubscriptionService {
       return artist.stripeCustomerId;
     }
 
-    const stripeCustomer =
-      await this.stripeService.createStripeCustomer(artist);
+    const stripeCustomer = await this.stripeService.findOrCreateCustomer(
+      artist,
+      async (customerId) =>
+        Boolean(
+          await this.userModel.exists({
+            stripeCustomerId: customerId,
+            userId: { $ne: artist.userId },
+          }),
+        ),
+    );
 
     const updateResult = await this.userModel.updateOne(
       { _id: artist._id, stripeCustomerId: { $in: [null, undefined, ''] } },
