@@ -631,6 +631,62 @@ describe('referrals and onboarding (against MongoDB)', () => {
       }
     });
 
+    it('uses the holiday code first, then the everyday one once it stops working', async () => {
+      config.SIGNUP_PROMO_CODE = 'PMUSTUDIO2027, PMUSTUDIO26';
+      try {
+        const working = new Set(['PMUSTUDIO2027', 'PMUSTUDIO26']);
+        stripe.findPromotionCode.mockImplementation(async (c: string) =>
+          working.has(c)
+            ? {
+                promo: {
+                  code: c,
+                  active: true,
+                  expires_at: null,
+                  max_redemptions: null,
+                  times_redeemed: 0,
+                },
+                coupon: { valid: true, amount_off: 1999, duration: 'once' },
+              }
+            : null,
+        );
+        const a = await artist();
+        expect((await onboarding.offerFor(a))?.code).toBe('PMUSTUDIO2027');
+        working.delete('PMUSTUDIO2027');
+        expect((await onboarding.offerFor(a))?.code).toBe('PMUSTUDIO26');
+        working.delete('PMUSTUDIO26');
+        expect(await onboarding.offerFor(a)).toBeNull();
+      } finally {
+        delete config.SIGNUP_PROMO_CODE;
+      }
+    });
+
+    it('offers nothing on the payment step once the artist has subscribed', async () => {
+      config.SIGNUP_PROMO_CODE = 'PMUSTUDIO2027';
+      try {
+        stripe.findPromotionCode.mockResolvedValue({
+          promo: {
+            code: 'PMUSTUDIO2027',
+            active: true,
+            expires_at: null,
+            max_redemptions: null,
+            times_redeemed: 0,
+          },
+          coupon: { valid: true, amount_off: 1999, duration: 'once' },
+        });
+        const free = await artist();
+        const paying = await artist({ stripeSubscriptionActive: true });
+        expect((await onboarding.offerForArtist(free.userId)).offer).toEqual(
+          expect.objectContaining({ kind: 'code', code: 'PMUSTUDIO2027' }),
+        );
+        expect(
+          (await onboarding.offerForArtist(paying.userId)).offer,
+        ).toBeNull();
+        expect((await onboarding.offerForArtist('nobody')).offer).toBeNull();
+      } finally {
+        delete config.SIGNUP_PROMO_CODE;
+      }
+    });
+
     it('puts the signup code in the day 1 email too', async () => {
       config.SIGNUP_PROMO_CODE = 'PMUSTUDIO26';
       try {

@@ -13,7 +13,7 @@ export class OnboardingScheduler {
     private readonly config: AppConfigService,
   ) {}
 
-  @Cron(CronExpression.EVERY_30_MINUTES)
+  @Cron(CronExpression.EVERY_HOUR)
   async tick() {
     if (!this.config.get('ARTIST_ONBOARDING_EMAILS') || this.running) return;
 

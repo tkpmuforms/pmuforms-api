@@ -27,6 +27,16 @@ export class GrowthController {
     return this.referrals.summary(artistId);
   }
 
+  /**
+   * The discount to offer on the payment step: a referral, the code they
+   * signed up with, or the current signup code (e.g. the holiday code).
+   */
+  @Roles(UserRole.ARTIST)
+  @Get('/growth/offer')
+  offer(@GetUser('userId') artistId: string) {
+    return this.onboarding.offerForArtist(artistId);
+  }
+
   /** Link in the footer of onboarding emails. */
   @Public()
   @Get('/growth/unsubscribe')

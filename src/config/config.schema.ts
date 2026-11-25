@@ -137,10 +137,12 @@ export const configSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
-  // Stripe promotion code offered to every new artist in the welcome and
-  // onboarding emails, unless a referral or their own code applies. Empty
-  // turns it off.
-  SIGNUP_PROMO_CODE: z.string().trim().default('PMUSTUDIO26'),
+  // Stripe promotion codes offered to every new artist who has no referral
+  // or code of their own: in the welcome and onboarding emails and on the
+  // web payment step. Comma-separated, best first; the first one that still
+  // works is used, so a seasonal code can run ahead of the everyday one.
+  // Empty turns it off.
+  SIGNUP_PROMO_CODE: z.string().trim().default('PMUSTUDIO2027,PMUSTUDIO26'),
   // mailing address in the footer of marketing emails (required by US law
   // for commercial email); e.g. "PMU Forms, 123 Main St, Austin, TX 78701"
   COMPANY_POSTAL_ADDRESS: z.preprocess(

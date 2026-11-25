@@ -98,7 +98,8 @@ export class OnboardingService {
   /**
    * The discount a new artist can use, best first: a fellow artist's
    * referral, the Stripe promotion code they signed up with (an academy's
-   * code link), or the code every new artist gets (SIGNUP_PROMO_CODE).
+   * code link), or the first working code every new artist gets
+   * (SIGNUP_PROMO_CODE, comma-separated).
    * Codes that are expired, used up or switched off are skipped. Never
    * throws: no offer is better than no email.
    */
@@ -114,9 +115,11 @@ export class OnboardingService {
     }
 
     const codes = [
-      normalizeReferralCode(artist.acquisition?.ref),
-      normalizeReferralCode(this.config.get('SIGNUP_PROMO_CODE')),
-    ].filter((c): c is string => Boolean(c));
+      artist.acquisition?.ref,
+      ...(this.config.get('SIGNUP_PROMO_CODE') ?? '').split(','),
+    ]
+      .map((c) => normalizeReferralCode(c))
+      .filter((c): c is string => Boolean(c));
     for (const code of new Set(codes)) {
       const offer = await this.promotionOffer(code, artist.userId);
       if (offer) return offer;
@@ -148,6 +151,19 @@ export class OnboardingService {
       );
       return null;
     }
+  }
+
+  /** The offer for the web payment step; none once they've subscribed. */
+  async offerForArtist(userId: string) {
+    const artist = await this.users.findOne({ userId });
+    if (
+      !artist ||
+      artist.stripeSubscriptionActive ||
+      artist.appStorePurchaseActive
+    ) {
+      return { offer: null };
+    }
+    return { offer: await this.offerFor(artist) };
   }
 
   /** Sent once, right after the artist's account is created. */
