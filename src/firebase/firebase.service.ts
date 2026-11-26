@@ -93,7 +93,6 @@ export class FirebaseService {
       const user = await firebaseAdmin.auth().updateUser(uid, { email });
       return user;
     } catch (error: unknown) {
-      console.log('here');
       if (error instanceof FirebaseAuthError) {
         if (error.code === 'auth/user-not-found') {
           return null;

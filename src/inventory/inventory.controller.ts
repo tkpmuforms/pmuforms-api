@@ -211,16 +211,21 @@ export class InventoryController {
     @Query('manufacturerId') manufacturerId?: string,
     @Query('status') status?: ProductStatus | 'all',
     @Query('stockStatus') stockStatus?: StockStatus,
+    @Query('page') page?: string,
+    @Query('perPage') perPage?: string,
   ) {
-    return {
-      products: await this.catalog.listProducts(artist.userId, {
-        q,
-        categoryId,
-        manufacturerId,
-        status,
-        stockStatus,
-      }),
-    };
+    const filters = { q, categoryId, manufacturerId, status, stockStatus };
+    // without a page: every product, for the pickers and older apps
+    if (!page) {
+      return {
+        products: await this.catalog.listProducts(artist.userId, filters),
+      };
+    }
+    return this.catalog.listProductsPage(artist.userId, {
+      ...filters,
+      page: Number(page) || 1,
+      perPage: perPage ? Number(perPage) : undefined,
+    });
   }
 
   @Post('/products')

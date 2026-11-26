@@ -676,4 +676,71 @@ describe('inventory (against MongoDB)', () => {
     expect(overview.expiredBatches).toBeGreaterThanOrEqual(1);
     expect(overview.heldBatches).toBeGreaterThanOrEqual(1);
   });
+
+  it('pages the product list, keeping filters and the total', async () => {
+    const PAGER = 'artist-pager';
+    for (let i = 1; i <= 7; i++) {
+      await catalog.createProduct(PAGER, PAGER, {
+        name: `Pigment ${String(i).padStart(2, '0')}`,
+        categoryId: 'pmu-pigments',
+        inventoryType: 'trackable',
+        unit: 'ml',
+      } as any);
+    }
+    await catalog.createProduct(PAGER, PAGER, {
+      name: 'Numbing Cream',
+      categoryId: 'pmu-pigments',
+      inventoryType: 'trackable',
+      unit: 'g',
+    } as any);
+
+    const first = await catalog.listProductsPage(PAGER, {
+      page: 1,
+      perPage: 3,
+    });
+    expect(first.total).toBe(8);
+    expect(first.products.map((p) => p.name)).toEqual([
+      'Numbing Cream',
+      'Pigment 01',
+      'Pigment 02',
+    ]);
+
+    const last = await catalog.listProductsPage(PAGER, {
+      page: 3,
+      perPage: 3,
+    });
+    expect(last.products.map((p) => p.name)).toEqual([
+      'Pigment 06',
+      'Pigment 07',
+    ]);
+
+    const searched = await catalog.listProductsPage(PAGER, {
+      q: 'pigment',
+      page: 2,
+      perPage: 5,
+    });
+    expect(searched.total).toBe(7);
+    expect(searched.products).toHaveLength(2);
+
+    // stock status is worked out per product, then paged
+    const outOfStock = await catalog.listProductsPage(PAGER, {
+      stockStatus: 'out-of-stock',
+      page: 2,
+      perPage: 5,
+    });
+    expect(outOfStock.total).toBe(8);
+    expect(outOfStock.products.map((p) => p.name)).toEqual([
+      'Pigment 05',
+      'Pigment 06',
+      'Pigment 07',
+    ]);
+
+    // nonsense paging is kept in bounds
+    const odd = await catalog.listProductsPage(PAGER, {
+      page: -4,
+      perPage: 10_000,
+    });
+    expect(odd.page).toBe(1);
+    expect(odd.perPage).toBe(100);
+  });
 });

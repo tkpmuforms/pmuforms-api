@@ -335,7 +335,6 @@ export class UsersService {
 
   @OnEvent('user.delete', { async: true })
   async deleteArtistEventHandler({ payload }: DeleteArtistEvent) {
-    console.log({ payload });
     const artist = await this.userModel.findOne({ userId: payload.artistId });
 
     if (!artist) {

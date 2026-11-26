@@ -16,6 +16,7 @@ import {
   ServiceDocument,
   UserDocument,
   ProductUsageDocument,
+  PaymentRequestDocument,
 } from 'src/database/schema';
 import {
   ArtistAppointmentsQueryDto,
@@ -26,7 +27,11 @@ import { artistAppointmentsFilter } from './appointment-search';
 import { paginationMetaGenerator } from 'src/utils';
 import { DateTime, IANAZone } from 'luxon';
 import { FormsService } from 'src/forms/forms.service';
-import { FilledFormStatus, ProductUsageStatus } from 'src/enums';
+import {
+  FilledFormStatus,
+  PaymentRequestStatus,
+  ProductUsageStatus,
+} from 'src/enums';
 import { UtilsService } from 'src/utils/utils.service';
 import { AppConfigService } from 'src/config/config.service';
 import { FormLinkIssuer } from 'src/form-links/form-link-issuer.service';
@@ -56,6 +61,8 @@ export class AppointmentsService {
     private customerModel: Model<CustomerDocument>,
     @InjectModel('services')
     private serviceModel: Model<ServiceDocument>,
+    @InjectModel('payment-requests')
+    private paymentRequestModel: Model<PaymentRequestDocument>,
   ) {}
 
   private checkAppointmentAuthorization(
@@ -414,6 +421,32 @@ export class AppointmentsService {
     if (hasProducts) {
       throw new BadRequestException(
         'This appointment has products recorded. Remove them before deleting the appointment.',
+      );
+    }
+
+    // a collected payment (even one refunded later) is a financial record
+    const hasPayment = await this.paymentRequestModel.exists({
+      appointmentId,
+      status: {
+        $in: [PaymentRequestStatus.PAID, PaymentRequestStatus.REFUNDED],
+      },
+    });
+    if (hasPayment) {
+      throw new BadRequestException(
+        "This appointment has a payment collected, so it can't be deleted.",
+      );
+    }
+
+    // an open link could still be paid after the appointment is gone
+    const hasOpenLink = await this.paymentRequestModel.exists({
+      appointmentId,
+      status: {
+        $in: [PaymentRequestStatus.PENDING, PaymentRequestStatus.CREATING],
+      },
+    });
+    if (hasOpenLink) {
+      throw new BadRequestException(
+        'This appointment has a payment link waiting to be paid. Cancel the link before deleting the appointment.',
       );
     }
 

@@ -46,6 +46,14 @@ type BatchSummary = Pick<
  * Products and what they're organised by: categories, manufacturers and
  * suppliers. Editing a product never changes its stock.
  */
+export interface ProductListFilters {
+  q?: string;
+  categoryId?: string;
+  manufacturerId?: string;
+  status?: ProductStatus | 'all';
+  stockStatus?: StockStatus;
+}
+
 @Injectable()
 export class CatalogService {
   constructor(
@@ -182,16 +190,62 @@ export class CatalogService {
 
   // -------------------------------------------------------------- products
 
-  async listProducts(
+  async listProducts(artistId: string, filters: ProductListFilters = {}) {
+    const products = await this.productModel
+      .find(await this.productQuery(artistId, filters))
+      .sort({ name: 1 })
+      .lean();
+    const presented = await this.presentProducts(artistId, products);
+    return filters.stockStatus
+      ? presented.filter((p) => p.stockStatus === filters.stockStatus)
+      : presented;
+  }
+
+  /**
+   * One page of products, and how many there are in all. Stock is worked out
+   * only for the page shown, unless the stock filter needs it for every one.
+   */
+  async listProductsPage(
     artistId: string,
-    filters: {
-      q?: string;
-      categoryId?: string;
-      manufacturerId?: string;
-      status?: ProductStatus | 'all';
-      stockStatus?: StockStatus;
-    } = {},
+    filters: ProductListFilters & { page?: number; perPage?: number } = {},
   ) {
+    const perPage = Math.min(
+      Math.max(Math.floor(filters.perPage ?? 25), 1),
+      100,
+    );
+    const page = Math.max(Math.floor(filters.page ?? 1), 1);
+    const skip = (page - 1) * perPage;
+
+    if (filters.stockStatus) {
+      // stock status is only known once stock is worked out
+      const all = await this.listProducts(artistId, filters);
+      return {
+        products: all.slice(skip, skip + perPage),
+        total: all.length,
+        page,
+        perPage,
+      };
+    }
+
+    const query = await this.productQuery(artistId, filters);
+    const [rows, total] = await Promise.all([
+      this.productModel
+        .find(query)
+        .sort({ name: 1, id: 1 })
+        .skip(skip)
+        .limit(perPage)
+        .lean(),
+      this.productModel.countDocuments(query),
+    ]);
+    return {
+      products: await this.presentProducts(artistId, rows),
+      total,
+      page,
+      perPage,
+    };
+  }
+
+  private async productQuery(artistId: string, filters: ProductListFilters) {
     const query: Record<string, unknown> = { artistId };
     if (filters.status !== 'all') {
       query.status = filters.status ?? ProductStatus.ACTIVE;
@@ -213,15 +267,7 @@ export class CatalogService {
         { manufacturerId: { $in: manufacturers.map((m) => m.id) } },
       ];
     }
-
-    const products = await this.productModel
-      .find(query)
-      .sort({ name: 1 })
-      .lean();
-    const presented = await this.presentProducts(artistId, products);
-    return filters.stockStatus
-      ? presented.filter((p) => p.stockStatus === filters.stockStatus)
-      : presented;
+    return query;
   }
 
   async getProduct(artistId: string, productId: string) {
