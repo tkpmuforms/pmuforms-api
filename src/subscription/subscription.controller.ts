@@ -1,3 +1,4 @@
+import { OwnerOnly } from 'src/auth/decorator/actor.decorator';
 import {
   Body,
   Controller,
@@ -23,6 +24,8 @@ import {
   ValidateStripeCouponCodeDto,
 } from './dto';
 
+// billing is the owner's (webhooks are public and skip this)
+@OwnerOnly()
 @Controller('api/subscriptions')
 export class SubscriptionController {
   private logger = new Logger(SubscriptionController.name);

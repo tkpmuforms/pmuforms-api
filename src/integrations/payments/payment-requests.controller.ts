@@ -1,3 +1,4 @@
+import { Actor, GetActor, actorRef } from 'src/auth/decorator/actor.decorator';
 import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { GetUser, Roles } from 'src/auth/decorator';
 import { ArtistSubscriptionRequired } from 'src/subscription/decorators';
@@ -39,8 +40,9 @@ export class PaymentRequestsController {
   create(
     @GetUser('userId') artistId: string,
     @Body() dto: CreatePaymentRequestDto,
+    @GetActor() actor?: Actor,
   ) {
-    return this.payments.create(artistId, dto);
+    return this.payments.create(artistId, dto, actorRef(actor));
   }
 
   @ArtistSubscriptionRequired()

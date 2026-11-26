@@ -24,6 +24,7 @@ import {
   InventorySettingsSchema,
   ComplianceDocumentSchema,
   PaymentRequestSchema,
+  TeamMemberSchema,
 } from './schema';
 import { AppConfigService } from 'src/config/config.service';
 import { AppConfigModule } from 'src/config/config.module';
@@ -62,6 +63,7 @@ import { AppConfigModule } from 'src/config/config.module';
       { name: 'inventory-settings', schema: InventorySettingsSchema },
       { name: 'compliance-documents', schema: ComplianceDocumentSchema },
       { name: 'payment-requests', schema: PaymentRequestSchema },
+      { name: 'team-members', schema: TeamMemberSchema },
     ]),
   ],
   exports: [MongooseModule],

@@ -1,3 +1,4 @@
+import { Actor, GetActor, actorRef } from 'src/auth/decorator/actor.decorator';
 import {
   Body,
   Controller,
@@ -113,11 +114,13 @@ export class CustomersController {
     @GetUser() artist: UserDocument,
     @Param('customerId') customerId: string,
     @Body() dto: CreateCustomerNoteDto,
+    @GetActor() actor?: Actor,
   ) {
     const note = await this.customerService.createCustomerNote(
       artist.userId,
       customerId,
       dto,
+      actorRef(actor),
     );
 
     return { note };

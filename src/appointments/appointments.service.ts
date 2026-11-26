@@ -1,3 +1,4 @@
+import type { ActorRef } from 'src/database/schema';
 import {
   BadRequestException,
   ForbiddenException,
@@ -145,6 +146,8 @@ export class AppointmentsService {
       source?: { provider: string; bookingId: string };
       // booker's IANA zone, so automatic client emails go out in the daytime
       timeZone?: string;
+      // who booked it: the owner or a team member
+      createdBy?: ActorRef;
     },
   ) {
     // check if artist and customer have relationship
@@ -194,6 +197,7 @@ export class AppointmentsService {
       customerId,
       services: servicesForAppointment,
       id: randomUUID(),
+      ...(options?.createdBy ? { createdBy: options.createdBy } : {}),
       ...(options?.timeZone && IANAZone.isValidZone(options.timeZone)
         ? { timeZone: options.timeZone }
         : {}),
@@ -474,6 +478,8 @@ export class AppointmentsService {
     artistId: string,
     appointmentId: string,
     signatureUrl: string,
+    // the artist doing the work; the signature stays the owner's
+    performedBy?: ActorRef,
   ) {
     const appointment = await this.appointmentModel.findOne({
       id: appointmentId,
@@ -512,6 +518,7 @@ export class AppointmentsService {
 
     appointment.signed = true;
     appointment.signature_url = signatureUrl;
+    if (performedBy) appointment.performedBy = performedBy;
 
     await appointment.save();
 

@@ -1,3 +1,4 @@
+import { Actor, GetActor, OwnerOnly } from 'src/auth/decorator/actor.decorator';
 import {
   Body,
   Controller,
@@ -27,6 +28,7 @@ export class UsersController {
   constructor(private usersService: UsersService) {}
 
   @Roles(UserRole.ARTIST)
+  @OwnerOnly()
   @Patch('/update-business-name')
   async updateBusinessName(
     @GetUser() artist: UserDocument,
@@ -40,6 +42,7 @@ export class UsersController {
     return { artist: artistDoc };
   }
   @Roles(UserRole.ARTIST)
+  @OwnerOnly()
   @Patch('/update-business-info')
   async updateBusinessInfo(
     @GetUser() artist: UserDocument,
@@ -58,7 +61,11 @@ export class UsersController {
   async updateFcmtoken(
     @GetUser() artist: UserDocument,
     @Body() dto: UpdateFcmTokenDto,
+    @GetActor() actor?: Actor,
   ) {
+    // push notifications go to the owner's phone; a team member's phone
+    // mustn't replace it
+    if (actor?.role === 'member') return { artist };
     const artistDoc = await this.usersService.updateFcmToken(
       artist.userId,
       dto.fcmToken,
@@ -123,6 +130,7 @@ export class UsersController {
   }
 
   @Roles(UserRole.ARTIST)
+  @OwnerOnly()
   @Patch('/update-signature')
   async updateArtistSignature(
     @GetUser() artist: UserDocument,
@@ -137,6 +145,7 @@ export class UsersController {
   }
 
   @Roles(UserRole.ARTIST)
+  @OwnerOnly()
   @Patch('/my-profile/update')
   async updateProfile(
     @GetUser('userId') artistId: string,
@@ -145,13 +154,11 @@ export class UsersController {
     const profile = await this.usersService.updateProfile(artistId, dto);
     return { profile };
   }
-  
-  @Roles(UserRole.ARTIST)
-  @Delete('/:artistId')
 
-  async deleteArtist(
-    @Param('artistId') artistId: string,
-  ) {
+  @Roles(UserRole.ARTIST)
+  @OwnerOnly()
+  @Delete('/:artistId')
+  async deleteArtist(@Param('artistId') artistId: string) {
     await this.usersService.deleteArtist(artistId);
 
     return { message: 'success' };

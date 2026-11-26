@@ -1,3 +1,4 @@
+import { Actor, GetActor } from 'src/auth/decorator/actor.decorator';
 import {
   Body,
   Controller,
@@ -231,14 +232,11 @@ export class InventoryController {
   @Post('/products')
   async createProduct(
     @GetUser() artist: UserDocument,
+    @GetActor() actor: Actor,
     @Body() dto: ProductDto,
   ) {
     return {
-      product: await this.catalog.createProduct(
-        artist.userId,
-        artist.userId,
-        dto,
-      ),
+      product: await this.catalog.createProduct(artist.userId, actor.id, dto),
     };
   }
 
@@ -298,9 +296,13 @@ export class InventoryController {
   // ------------------------------------------------------- stock & batches
 
   @Post('/receive')
-  async receive(@GetUser() artist: UserDocument, @Body() dto: ReceiveStockDto) {
+  async receive(
+    @GetUser() artist: UserDocument,
+    @GetActor() actor: Actor,
+    @Body() dto: ReceiveStockDto,
+  ) {
     return {
-      batch: await this.stock.receive(artist.userId, artist.userId, dto),
+      batch: await this.stock.receive(artist.userId, actor.id, dto),
     };
   }
 
@@ -328,11 +330,12 @@ export class InventoryController {
   @Post('/batches/:id/adjust')
   async adjust(
     @GetUser() artist: UserDocument,
+    @GetActor() actor: Actor,
     @Param('id') id: string,
     @Body() dto: AdjustStockDto,
   ) {
     return {
-      batch: await this.stock.adjust(artist.userId, artist.userId, id, dto),
+      batch: await this.stock.adjust(artist.userId, actor.id, id, dto),
     };
   }
 
@@ -340,27 +343,24 @@ export class InventoryController {
   @Post('/batches/:id/hold')
   async hold(
     @GetUser() artist: UserDocument,
+    @GetActor() actor: Actor,
     @Param('id') id: string,
     @Body() dto: HoldBatchDto,
   ) {
     return {
-      batch: await this.stock.hold(artist.userId, artist.userId, id, dto),
+      batch: await this.stock.hold(artist.userId, actor.id, id, dto),
     };
   }
 
   @Post('/batches/:id/release')
   async release(
     @GetUser() artist: UserDocument,
+    @GetActor() actor: Actor,
     @Param('id') id: string,
     @Body() dto: ReleaseBatchDto,
   ) {
     return {
-      batch: await this.stock.release(
-        artist.userId,
-        artist.userId,
-        id,
-        dto.reason,
-      ),
+      batch: await this.stock.release(artist.userId, actor.id, id, dto.reason),
     };
   }
 
@@ -403,13 +403,14 @@ export class InventoryController {
   @Post('/appointments/:appointmentId/usages')
   async recordUsage(
     @GetUser() artist: UserDocument,
+    @GetActor() actor: Actor,
     @Param('appointmentId') appointmentId: string,
     @Body() dto: RecordUsageDto,
   ) {
     return {
       usage: await this.usage.record(
         artist.userId,
-        artist.userId,
+        actor.id,
         appointmentId,
         dto,
       ),
@@ -419,11 +420,12 @@ export class InventoryController {
   @Post('/usages/:id/reverse')
   async reverseUsage(
     @GetUser() artist: UserDocument,
+    @GetActor() actor: Actor,
     @Param('id') id: string,
     @Body() dto: ReverseUsageDto,
   ) {
     return {
-      usage: await this.usage.reverse(artist.userId, artist.userId, id, dto),
+      usage: await this.usage.reverse(artist.userId, actor.id, id, dto),
     };
   }
 

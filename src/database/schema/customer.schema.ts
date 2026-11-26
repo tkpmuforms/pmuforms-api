@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 import { NoteKind } from 'src/enums';
+import type { ActorRef } from './team-member.schema';
 
 export type CustomerDocument = HydratedDocument<Customer>;
 
@@ -93,6 +94,10 @@ export class Note {
 
   @Prop()
   sendAt?: Date;
+
+  // who wrote it (artist notes since teams; older ones are the owner's)
+  @Prop({ type: Object })
+  addedBy?: ActorRef;
 }
 
 export const NoteSchema = SchemaFactory.createForClass(Note);

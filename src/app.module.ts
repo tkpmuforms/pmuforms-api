@@ -1,3 +1,4 @@
+import { TeamModule } from './team/team.module';
 import { Module } from '@nestjs/common';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -33,6 +34,7 @@ import { GrowthModule } from './growth/growth.module';
 
 @Module({
   imports: [
+    TeamModule,
     ThrottlerModule.forRoot({ throttlers: THROTTLERS }),
     EventEmitterModule.forRoot(),
     ScheduleModule.forRoot(),

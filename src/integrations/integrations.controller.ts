@@ -1,3 +1,4 @@
+import { OwnerOnly } from 'src/auth/decorator/actor.decorator';
 import {
   Body,
   Controller,
@@ -25,6 +26,8 @@ import {
 import { IntegrationsService } from './integrations.service';
 import { SquareWebhookService } from './square/square-webhook.service';
 
+// Settings: the owner's connections (webhooks are public and skip this)
+@OwnerOnly()
 @Controller('api/integrations')
 export class IntegrationsController {
   constructor(

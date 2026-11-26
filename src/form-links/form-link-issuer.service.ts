@@ -1,3 +1,4 @@
+import type { ActorRef } from 'src/database/schema';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -31,6 +32,8 @@ export class FormLinkIssuer {
     appointmentId: string;
     artistId: string;
     customerId: string;
+    // who sent it: the owner or a team member
+    createdBy?: ActorRef;
   }) {
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + FORM_LINK_TTL_MS);
@@ -42,6 +45,7 @@ export class FormLinkIssuer {
       artistId: params.artistId,
       customerId: params.customerId,
       expiresAt,
+      ...(params.createdBy ? { createdBy: params.createdBy } : {}),
     });
 
     // CLIENT_BASE_URL is the customer app, which uses hash routing

@@ -1,3 +1,4 @@
+import type { ActorRef } from 'src/database/schema';
 import {
   BadGatewayException,
   BadRequestException,
@@ -140,7 +141,12 @@ export class PaymentRequestsService {
 
   // ---------------------------------------------------------------- create
 
-  async create(artistId: string, dto: CreatePaymentRequestDto) {
+  async create(
+    artistId: string,
+    dto: CreatePaymentRequestDto,
+    // who asked for it: the owner or a team member
+    createdBy?: ActorRef,
+  ) {
     const existing = await this.requestModel.findOne({
       artistId,
       requestId: dto.requestId,
@@ -222,7 +228,7 @@ export class PaymentRequestsService {
           provider: IntegrationProvider.SQUARE,
           merchantId: integration.externalAccountId,
           locationId: location.id,
-          createdBy: artistId,
+          createdBy: createdBy?.id ?? artistId,
         });
       } catch (error: any) {
         if (error?.code === 11000) {

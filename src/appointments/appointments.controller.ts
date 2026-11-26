@@ -1,3 +1,4 @@
+import { Actor, GetActor, actorRef } from 'src/auth/decorator/actor.decorator';
 import {
   Controller,
   Delete,
@@ -85,13 +86,18 @@ export class AppointmentsController {
     @Body() dto: BookAnApppointmentAsArtistDto,
     @GetUser() artist: UserDocument,
     @Query('notify_customer') notifyCustomerQ: string,
+    @GetActor() actor?: Actor,
   ) {
     const appointment = await this.appointmentsService.bookAppointment(
       dto.appointmentDate,
       artist.userId,
       dto.customerId,
       dto.services,
-      { notifyCustomer: notifyCustomerQ === '1', timeZone: dto.timeZone },
+      {
+        notifyCustomer: notifyCustomerQ === '1',
+        timeZone: dto.timeZone,
+        createdBy: actorRef(actor),
+      },
     );
 
     return { appointment };
@@ -156,11 +162,13 @@ export class AppointmentsController {
     @GetUser() artist: UserDocument,
     @Param('appointmentId') appointmentId: string,
     @Body() dto: SignAppointmentDto,
+    @GetActor() actor?: Actor,
   ) {
     const appointment = await this.appointmentsService.signAppointment(
       artist.userId,
       appointmentId,
       dto.signatureUrl,
+      actorRef(actor),
     );
 
     return { appointment };

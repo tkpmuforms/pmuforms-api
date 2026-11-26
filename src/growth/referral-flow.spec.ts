@@ -1,3 +1,4 @@
+import { TeamService } from 'src/team/team.service';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
@@ -13,6 +14,7 @@ import { AppConfigService } from 'src/config/config.service';
 import {
   CustomerSchema,
   IntegrationSchema,
+  TeamMemberSchema,
   RelationshipSchema,
   UserDocument,
   UserSchema,
@@ -141,11 +143,13 @@ describe('referral flow, end to end', () => {
           { name: 'customers', schema: CustomerSchema },
           { name: 'relationships', schema: RelationshipSchema },
           { name: 'integrations', schema: IntegrationSchema },
+          { name: 'team-members', schema: TeamMemberSchema },
         ]),
       ],
       controllers: [AuthController],
       providers: [
         AuthService,
+        TeamService,
         ReferralsService,
         OnboardingService,
         SubscriptionService,

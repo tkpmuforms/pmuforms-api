@@ -1,3 +1,4 @@
+import type { ActorRef } from 'src/database/schema';
 import {
   BadRequestException,
   ForbiddenException,
@@ -164,6 +165,8 @@ export class CustomersService {
     artistId: string,
     customerId: string,
     dto: CreateCustomerNoteDto,
+    // who wrote it: the owner or a team member
+    addedBy?: ActorRef,
   ) {
     await this.checkRelationship({ artistId, customerId });
 
@@ -180,6 +183,7 @@ export class CustomersService {
       note: dto?.note || '',
       artistId,
       kind: NoteKind.NOTE,
+      ...(addedBy ? { addedBy } : {}),
     };
 
     if (!newNote.note && !newNote.imageUrl) {

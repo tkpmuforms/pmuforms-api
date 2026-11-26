@@ -1,3 +1,4 @@
+import type { ActorRef } from 'src/database/schema';
 import {
   BadRequestException,
   ForbiddenException,
@@ -69,7 +70,11 @@ export class FormLinksService {
   }
 
   /** Creates a new 24-hour link for one of the artist's appointments. */
-  async createLink(artist: UserDocument, appointmentId: string) {
+  async createLink(
+    artist: UserDocument,
+    appointmentId: string,
+    createdBy?: ActorRef,
+  ) {
     const appointment = await this.appointmentModel.findOne({
       id: appointmentId,
       artistId: artist.userId,
@@ -98,6 +103,7 @@ export class FormLinksService {
       appointmentId: appointment.id,
       artistId: artist.userId,
       customerId: appointment.customerId,
+      createdBy,
     });
   }
 

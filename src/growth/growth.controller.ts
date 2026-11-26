@@ -1,3 +1,4 @@
+import { OwnerOnly } from 'src/auth/decorator/actor.decorator';
 import { Controller, Get, Header, HttpCode, Post, Query } from '@nestjs/common';
 import { GetUser, Public, Roles } from 'src/auth/decorator';
 import { UserRole } from 'src/enums';
@@ -22,6 +23,7 @@ export class GrowthController {
 
   /** The artist's referral link and how many friends signed up and paid. */
   @Roles(UserRole.ARTIST)
+  @OwnerOnly()
   @Get('/referrals/me')
   referralSummary(@GetUser('userId') artistId: string) {
     return this.referrals.summary(artistId);
@@ -32,6 +34,7 @@ export class GrowthController {
    * signed up with, or the current signup code (e.g. the holiday code).
    */
   @Roles(UserRole.ARTIST)
+  @OwnerOnly()
   @Get('/growth/offer')
   offer(@GetUser('userId') artistId: string) {
     return this.onboarding.offerForArtist(artistId);

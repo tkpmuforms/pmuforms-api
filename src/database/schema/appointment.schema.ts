@@ -2,6 +2,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 import { CustomerDocument } from './customer.schema';
 import { UserDocument } from './user.schema';
+import type { ActorRef } from './team-member.schema';
 
 export type AppointmentDocument = HydratedDocument<Appointment>;
 
@@ -34,6 +35,14 @@ export class Appointment {
 
   @Prop({ default: false })
   signed: boolean;
+
+  // who booked it, and who signed it off as the artist doing the work (the
+  // signature on file stays the owner's)
+  @Prop({ type: Object })
+  createdBy?: ActorRef;
+
+  @Prop({ type: Object })
+  performedBy?: ActorRef;
 
   @Prop({ default: false })
   deleted: boolean;

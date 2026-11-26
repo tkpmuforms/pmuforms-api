@@ -1,3 +1,4 @@
+import { Actor, GetActor, actorRef } from 'src/auth/decorator/actor.decorator';
 import {
   Body,
   Controller,
@@ -32,8 +33,13 @@ export class FormLinksController {
   async createFormLink(
     @GetUser() artist: UserDocument,
     @Body() dto: CreateFormLinkDto,
+    @GetActor() actor?: Actor,
   ) {
-    return await this.formLinksService.createLink(artist, dto.appointmentId);
+    return await this.formLinksService.createLink(
+      artist,
+      dto.appointmentId,
+      actorRef(actor),
+    );
   }
 
   @Public()

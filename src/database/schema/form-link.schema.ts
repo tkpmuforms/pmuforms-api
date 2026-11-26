@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
+import type { ActorRef } from './team-member.schema';
 
 export type FormLinkDocument = HydratedDocument<FormLink>;
 
@@ -31,6 +32,10 @@ export class FormLink {
 
   @Prop({ type: Date })
   lastUsedAt?: Date;
+
+  // who sent it: the owner or a team member
+  @Prop({ type: Object })
+  createdBy?: ActorRef;
 }
 
 export const FormLinkSchema = SchemaFactory.createForClass(FormLink);

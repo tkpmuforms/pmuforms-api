@@ -1,3 +1,4 @@
+import { Actor, GetActor } from 'src/auth/decorator/actor.decorator';
 import {
   Body,
   Controller,
@@ -77,10 +78,11 @@ export class ComplianceController {
   @Post('/documents')
   async create(
     @GetUser() artist: UserDocument,
+    @GetActor() actor: Actor,
     @Body() dto: CreateDocumentDto,
   ) {
     return {
-      document: await this.compliance.create(artist.userId, artist.userId, dto),
+      document: await this.compliance.create(artist.userId, actor.id, dto),
     };
   }
 
@@ -92,32 +94,24 @@ export class ComplianceController {
   @Put('/documents/:id')
   async update(
     @GetUser() artist: UserDocument,
+    @GetActor() actor: Actor,
     @Param('id') id: string,
     @Body() dto: DocumentDetailsDto,
   ) {
     return {
-      document: await this.compliance.update(
-        artist.userId,
-        artist.userId,
-        id,
-        dto,
-      ),
+      document: await this.compliance.update(artist.userId, actor.id, id, dto),
     };
   }
 
   @Post('/documents/:id/review')
   async review(
     @GetUser() artist: UserDocument,
+    @GetActor() actor: Actor,
     @Param('id') id: string,
     @Body() dto: ReviewDocumentDto,
   ) {
     return {
-      document: await this.compliance.review(
-        artist.userId,
-        artist.userId,
-        id,
-        dto,
-      ),
+      document: await this.compliance.review(artist.userId, actor.id, id, dto),
     };
   }
 
@@ -127,13 +121,14 @@ export class ComplianceController {
   )
   async attachFile(
     @GetUser() artist: UserDocument,
+    @GetActor() actor: Actor,
     @Param('id') id: string,
     @UploadedFile() file?: UploadedDocumentFile,
   ) {
     return {
       document: await this.compliance.attachFile(
         artist.userId,
-        artist.userId,
+        actor.id,
         id,
         file,
       ),

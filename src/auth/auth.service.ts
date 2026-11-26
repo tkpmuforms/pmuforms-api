@@ -20,6 +20,8 @@ import { ChangePasswordDto } from './dto';
 import { sanitizeAcquisition } from 'src/growth/attribution';
 import { OnboardingService } from 'src/growth/onboarding.service';
 import { ReferralsService } from 'src/growth/referrals.service';
+import { TeamService } from 'src/team/team.service';
+import { TeamMemberDocument } from 'src/database/schema';
 
 @Injectable()
 export class AuthService {
@@ -34,16 +36,31 @@ export class AuthService {
     private util: UtilsService,
     private referrals: ReferralsService,
     private onboarding: OnboardingService,
+    private team: TeamService,
   ) {}
 
-  private async signToken(userId: string, role: UserRole, artistId?: string) {
-    const payload: { role: UserRole; sub: string; artistId?: string } = {
+  private async signToken(
+    userId: string,
+    role: UserRole,
+    artistId?: string,
+    actorId?: string,
+  ) {
+    const payload: {
+      role: UserRole;
+      sub: string;
+      artistId?: string;
+      actorId?: string;
+    } = {
       role,
       sub: userId,
     };
 
     if (artistId) {
       payload.artistId = artistId;
+    }
+    // a team member: signed in to the owner's account (sub) as themselves
+    if (actorId) {
+      payload.actorId = actorId;
     }
 
     // 90 days for artists and 24hrs for customers
@@ -76,6 +93,14 @@ export class AuthService {
 
     let userCreated = false;
     let artist = await this.userModel.findOne({ userId: artistId });
+
+    // on someone's team (or invited to one): sign in to that account
+    if (!artist) {
+      const membership =
+        (await this.team.activeMembershipFor(artistId)) ??
+        (await this.team.claimInvite(artistId, email));
+      if (membership) return this.signInMember(membership);
+    }
 
     if (!artist) {
       userCreated = true;
@@ -121,6 +146,31 @@ export class AuthService {
 
     const access_token = await this.signToken(artist.userId, UserRole.ARTIST);
     return { access_token, userCreated, artist };
+  }
+
+  private async signInMember(member: TeamMemberDocument) {
+    const owner = await this.userModel.findOne({ userId: member.ownerId });
+    if (!owner) {
+      throw new UnauthorizedException(
+        "The account you were invited to doesn't exist any more.",
+      );
+    }
+    const access_token = await this.signToken(
+      owner.userId,
+      UserRole.ARTIST,
+      undefined,
+      member.id,
+    );
+    return {
+      access_token,
+      userCreated: false,
+      artist: owner,
+      teamMember: {
+        id: member.id,
+        firstName: member.firstName ?? '',
+        lastName: member.lastName ?? '',
+      },
+    };
   }
 
   async createCustomer(accessToken: string, artistId?: string) {

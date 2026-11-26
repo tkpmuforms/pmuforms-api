@@ -95,6 +95,7 @@ export class PaymentRequest {
   @Prop({ type: Date })
   lastSyncedAt?: Date;
 
+  // who asked for it: the owner's userId or a team member's id
   @Prop()
   createdBy: string;
 

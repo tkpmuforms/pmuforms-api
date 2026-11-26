@@ -1,3 +1,4 @@
+import { TeamService } from 'src/team/team.service';
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
 import {
   CreateCustomerDto,
@@ -6,17 +7,27 @@ import {
   ChangePasswordDto,
 } from './dto';
 import { AuthService } from './auth.service';
-import { GetUser, Public, Roles } from './decorator';
+import { Actor, GetActor, GetUser, Public, Roles } from './decorator';
 import { CustomerDocument, UserDocument } from 'src/database/schema';
 import { UserRole } from 'src/enums';
 
 @Controller('api/auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly team: TeamService,
+  ) {}
 
   @Get('/me')
-  async getMe(@GetUser() user: UserDocument | CustomerDocument) {
-    return { user };
+  async getMe(
+    @GetUser() user: UserDocument | CustomerDocument,
+    @GetActor() actor?: Actor,
+  ) {
+    // who is signed in: the owner, or a team member in the owner's account
+    const me = actor
+      ? await this.team.describe(actor, user as UserDocument)
+      : null;
+    return { user, me };
   }
 
   @Public()
@@ -63,9 +74,10 @@ export class AuthController {
   @Roles(UserRole.ARTIST)
   @Post('/artist/change-password')
   async changePassword(
-    @GetUser() user: UserDocument,
+    @GetActor() actor: Actor,
     @Body() dto: ChangePasswordDto,
   ) {
-    return await this.authService.changePassword(user.id, dto);
+    // their own login, which for a team member isn't the owner's
+    return await this.authService.changePassword(actor.uid, dto);
   }
 }
