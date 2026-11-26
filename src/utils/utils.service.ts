@@ -16,6 +16,11 @@ type EmailOptions = {
   message: string;
   /** extra headers, e.g. List-Unsubscribe on marketing emails */
   headers?: Record<string, string>;
+  /**
+   * 'contact': send from CONTACT_US_EMAIL with its own login, when
+   * CONTACT_SMTP_PASSWORD is set; otherwise the usual address.
+   */
+  account?: 'contact';
 };
 
 @Injectable()
@@ -51,9 +56,20 @@ export class UtilsService {
     return businessUri;
   }
 
-  private createMailTransporter() {
-    const user = this.config.get('SMTP_USERNAME');
-    const pass = this.config.get('SMTP_PASSWORD');
+  /** the mailbox an email goes out from, and its login */
+  private mailAccount(account?: 'contact') {
+    const contactPass = this.config.get('CONTACT_SMTP_PASSWORD');
+    if (account === 'contact' && contactPass) {
+      return { user: this.config.get('CONTACT_US_EMAIL'), pass: contactPass };
+    }
+    return {
+      user: this.config.get('SMTP_USERNAME'),
+      pass: this.config.get('SMTP_PASSWORD'),
+    };
+  }
+
+  private createMailTransporter(account?: 'contact') {
+    const { user, pass } = this.mailAccount(account);
     const host = this.config.get('SMTP_HOST');
     const port = this.config.get('SMTP_PORT');
 
@@ -78,8 +94,8 @@ export class UtilsService {
 
   /** Like sendEmail, but rejects when the email could not be sent. */
   async sendEmailOrThrow(options: EmailOptions) {
-    const transporter = this.createMailTransporter();
-    const address = this.config.get('SMTP_USERNAME');
+    const transporter = this.createMailTransporter(options.account);
+    const address = this.mailAccount(options.account).user;
     const name = (options.fromName ?? 'PMUForms').replace(/["<>\r\n]/g, '');
 
     await transporter.sendMail({

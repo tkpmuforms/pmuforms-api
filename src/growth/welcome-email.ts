@@ -128,6 +128,11 @@ const FEATURES: Array<{ icon: string; title: string; text: string }> = [
     text: "Track pigments and supplies by lot and expiry, see what's low or expired, and record which lot you used on each client.",
   },
   {
+    icon: '&#128101;', // two people
+    title: 'Your whole team, one account',
+    text: 'Invite up to 5 artists or front-desk staff at no extra cost. Everyone works with the same clients and forms, each appointment shows who performed it, and only you manage billing and settings.',
+  },
+  {
     icon: '&#128274;', // lock
     title: 'Records you can find in seconds',
     text: 'Signed forms, client notes and before/after photos are stored for you, with PDF export whenever you need a copy.',

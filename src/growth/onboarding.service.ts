@@ -194,6 +194,8 @@ export class OnboardingService {
       message: html,
       replyTo: this.config.get('CONTACT_US_EMAIL'),
       headers: this.unsubscribeHeaders(artist.userId),
+      // from contact@, a person's inbox, not admin@
+      account: 'contact',
     });
     return true;
   }
@@ -290,6 +292,8 @@ export class OnboardingService {
         message: html,
         replyTo: this.config.get('CONTACT_US_EMAIL'),
         headers: this.unsubscribeHeaders(artist.userId),
+        // from contact@, a person's inbox, not admin@
+        account: 'contact',
       });
     } catch (error) {
       // not sent: let the next run try again while it's still on time

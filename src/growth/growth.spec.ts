@@ -155,6 +155,8 @@ describe('welcome email content', () => {
     expect(html).not.toContain('New Business');
     for (const text of [
       'Square payment link',
+      'Your whole team, one account',
+      'Invite up to 5 artists or front-desk staff at no extra cost',
       'aftercare',
       'Healing check-ins',
       'pigment',
@@ -454,6 +456,8 @@ describe('referrals and onboarding (against MongoDB)', () => {
       )?.[0];
       expect(call.subject).toBe('Your PMU Forms setup: 3 quick steps');
       expect(call.replyTo).toBe('contact@example.com');
+      // sent from contact@, not admin@
+      expect(call.account).toBe('contact');
       expect(call.headers['List-Unsubscribe']).toContain(
         '/api/growth/unsubscribe?u=',
       );
@@ -525,6 +529,9 @@ describe('referrals and onboarding (against MongoDB)', () => {
         ([o]) => o.to === friend.email,
       )?.[0];
       expect(call.subject).toBe('What happens after your client signs');
+      expect(call.message).toContain(
+        'Invite up to 5 people to your account at no extra cost.',
+      );
       expect(call.message).toContain('$19.99 off your first payment');
     });
 

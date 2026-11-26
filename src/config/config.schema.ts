@@ -42,6 +42,13 @@ export const configSchema = z.object({
   SMTP_PASSWORD: z.string(),
 
   CONTACT_US_EMAIL: z.string(),
+  // the CONTACT_US_EMAIL mailbox's own SMTP password (same host and port).
+  // When set, welcome and day 1/3/7 emails are sent from that address
+  // instead of SMTP_USERNAME; the provider won't let one login send as another.
+  CONTACT_SMTP_PASSWORD: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().optional(),
+  ),
 
   FIREBASE_SERVICE_ACCOUNT_JSON: z.string(),
   // defaults to <project_id>.appspot.com from the service account

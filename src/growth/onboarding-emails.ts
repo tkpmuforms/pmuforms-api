@@ -111,6 +111,7 @@ export function renderOnboardingEmail(
            <li style="margin:0 0 8px 0;font-size:15px;line-height:1.5;"><strong>Pigment and needle tracking</strong> with lot numbers for each client</li>
            <li style="margin:0 0 8px 0;font-size:15px;line-height:1.5;"><strong>Signed forms stored for you</strong>, ready if you ever need them</li>
          </ul>
+         <p style="${P}">Work with other artists? <strong>Invite up to 5 people to your account at no extra cost.</strong> Everyone works with the same clients and forms, and each appointment shows who performed it.</p>
          ${discountLine(facts)}
          ${button(links.subscribe, 'See plans')}`,
         links,
