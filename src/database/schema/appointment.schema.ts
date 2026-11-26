@@ -4,6 +4,28 @@ import { CustomerDocument } from './customer.schema';
 import { UserDocument } from './user.schema';
 import type { ActorRef } from './team-member.schema';
 
+// the kinds of ID an artist can say they looked at
+export const ID_CHECK_TYPES = [
+  'drivers_license',
+  'state_id',
+  'passport',
+  'military_id',
+  'other',
+] as const;
+export type IdCheckType = (typeof ID_CHECK_TYPES)[number];
+
+/**
+ * That the artist looked at the client's ID in person. Deliberately no ID
+ * number, date of birth or photo: our Terms forbid storing those, and this
+ * record is what artists use instead.
+ */
+export interface IdCheck {
+  idType: IdCheckType;
+  over18: boolean;
+  checkedAt: Date;
+  checkedBy?: ActorRef;
+}
+
 export type AppointmentDocument = HydratedDocument<Appointment>;
 
 @Schema({
@@ -43,6 +65,9 @@ export class Appointment {
 
   @Prop({ type: Object })
   performedBy?: ActorRef;
+
+  @Prop({ type: Object })
+  idCheck?: IdCheck;
 
   @Prop({ default: false })
   deleted: boolean;

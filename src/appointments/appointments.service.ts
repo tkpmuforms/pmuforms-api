@@ -1,4 +1,5 @@
 import type { ActorRef } from 'src/database/schema';
+import type { IdCheckType } from 'src/database/schema/appointment.schema';
 import {
   BadRequestException,
   ForbiddenException,
@@ -471,6 +472,51 @@ export class AppointmentsService {
 
     this.checkAppointmentAuthorization(userId, appointment);
 
+    return appointment;
+  }
+
+  /** an appointment of this artist's, or a 404/403 */
+  private async ownAppointment(artistId: string, appointmentId: string) {
+    const appointment = await this.appointmentModel.findOne({
+      id: appointmentId,
+      deleted: { $ne: true },
+    });
+    if (!appointment) {
+      throw new NotFoundException(
+        `appointment with id ${appointmentId} not found`,
+      );
+    }
+    if (artistId !== appointment.artistId) {
+      throw new ForbiddenException(
+        'You are not allowed to perform this action',
+      );
+    }
+    return appointment;
+  }
+
+  /** that the artist looked at the client's ID; replaces an earlier check */
+  async recordIdCheck(
+    artistId: string,
+    appointmentId: string,
+    check: { idType: IdCheckType; over18: boolean },
+    checkedBy?: ActorRef,
+  ) {
+    const appointment = await this.ownAppointment(artistId, appointmentId);
+    appointment.idCheck = {
+      idType: check.idType,
+      over18: check.over18,
+      checkedAt: new Date(),
+      ...(checkedBy ? { checkedBy } : {}),
+    };
+    appointment.markModified('idCheck');
+    await appointment.save();
+    return appointment;
+  }
+
+  async clearIdCheck(artistId: string, appointmentId: string) {
+    const appointment = await this.ownAppointment(artistId, appointmentId);
+    appointment.idCheck = undefined;
+    await appointment.save();
     return appointment;
   }
 

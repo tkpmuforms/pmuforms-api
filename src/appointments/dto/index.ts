@@ -1,7 +1,12 @@
 import { Type } from 'class-transformer';
 import {
+  ID_CHECK_TYPES,
+  IdCheckType,
+} from 'src/database/schema/appointment.schema';
+import {
   ArrayNotEmpty,
   IsArray,
+  IsBoolean,
   IsIn,
   Max,
   IsDate,
@@ -138,4 +143,13 @@ export class SignAppointmentDto {
   @IsUrl()
   @IsNotEmpty()
   signatureUrl: string;
+}
+
+/** the artist looked at the client's ID; never the number or a photo */
+export class RecordIdCheckDto {
+  @IsIn(ID_CHECK_TYPES)
+  idType: IdCheckType;
+
+  @IsBoolean()
+  over18: boolean;
 }

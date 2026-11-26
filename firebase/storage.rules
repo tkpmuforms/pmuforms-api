@@ -1,0 +1,58 @@
+rules_version = '2';
+
+// PMU Forms - Firebase Storage rules (drafted 2026-11-26, NOT yet deployed).
+//
+// Deploy from this folder after testing uploads on every app:
+//   firebase deploy --only storage --project <project-id>
+//
+// What this does and doesn't do:
+// - Only signed-in users can upload, only images, with size limits.
+// - Anything not listed below is closed, including healing photos, which only
+//   the API writes (the Admin SDK ignores these rules).
+// - It does NOT make existing links private: a getDownloadURL() link carries
+//   its own token and works for anyone who has it. Making photos private
+//   needs short-lived signed links from the API (a separate change).
+//
+// The apps upload to (keep in sync if a path changes):
+//   images/<artist _id | client uid>/<file>      notes and form photos
+//   6signatures/<artist _id>/<appointmentId>/<file>   appointment signatures
+//   signatures/artists/<file>                    the artist's own signature
+//   dps/<file>                                   client profile photos
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function imageUnder(mb) {
+      return request.resource.contentType.matches('image/.*')
+        && request.resource.size < mb * 1024 * 1024;
+    }
+
+    match /images/{owner}/{file=**} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && imageUnder(10);
+      allow delete: if signedIn();
+    }
+
+    match /6signatures/{artist}/{appointment}/{file} {
+      allow read: if signedIn();
+      allow create: if signedIn() && imageUnder(2);
+    }
+
+    match /signatures/artists/{file=**} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && imageUnder(2);
+    }
+
+    match /dps/{file} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && imageUnder(5);
+    }
+
+    // everything else, including healing-photos/, is API-only
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

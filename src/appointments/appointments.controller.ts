@@ -8,6 +8,7 @@ import {
   Get,
   Query,
   Patch,
+  Put,
 } from '@nestjs/common';
 import { AppointmentsService } from './appointments.service';
 import {
@@ -17,6 +18,7 @@ import {
   ArtistAppointmentsQueryDto,
   PaginationParamsDto,
   SignAppointmentDto,
+  RecordIdCheckDto,
 } from './dto';
 import { GetCurrentUserRole, GetUser, Roles } from 'src/auth/decorator';
 import { UserRole } from 'src/enums';
@@ -171,6 +173,37 @@ export class AppointmentsController {
       actorRef(actor),
     );
 
+    return { appointment };
+  }
+
+  // that the artist checked the client's ID in person (type and 18+ only)
+  @Roles(UserRole.ARTIST)
+  @Put('/:appointmentId/id-check')
+  async recordIdCheck(
+    @GetUser() artist: UserDocument,
+    @Param('appointmentId') appointmentId: string,
+    @Body() dto: RecordIdCheckDto,
+    @GetActor() actor?: Actor,
+  ) {
+    const appointment = await this.appointmentsService.recordIdCheck(
+      artist.userId,
+      appointmentId,
+      dto,
+      actorRef(actor),
+    );
+    return { appointment };
+  }
+
+  @Roles(UserRole.ARTIST)
+  @Delete('/:appointmentId/id-check')
+  async clearIdCheck(
+    @GetUser() artist: UserDocument,
+    @Param('appointmentId') appointmentId: string,
+  ) {
+    const appointment = await this.appointmentsService.clearIdCheck(
+      artist.userId,
+      appointmentId,
+    );
     return { appointment };
   }
 
