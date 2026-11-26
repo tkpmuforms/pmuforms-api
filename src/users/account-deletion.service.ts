@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -7,6 +8,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection, Model } from 'mongoose';
+import { AppConfigService } from 'src/config/config.service';
 import { FirebaseService } from 'src/firebase/firebase.service';
 import { collectStorageUrls } from 'src/firebase/storage-urls';
 import { StripeService } from 'src/stripe/stripe.service';
@@ -42,6 +44,24 @@ export const ACCOUNT_OWNED: { model: string; field: string }[] = [
   { model: 'team-members', field: 'ownerId' },
 ];
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0', '[::1]']);
+
+/**
+ * A local API shares Firebase and Stripe with production, so deleting an
+ * account there would delete real logins, files and subscriptions.
+ */
+export const isLocalApi = (apiUrl: string | undefined) => {
+  try {
+    const host = new URL(apiUrl ?? '').hostname.toLowerCase();
+    return LOCAL_HOSTS.has(host) || host.endsWith('.local');
+  } catch {
+    return true; // unknown: treat as local, never delete
+  }
+};
+
+export const LOCAL_DELETE_REFUSED =
+  'Deleting an account is turned off on a local server, because it shares logins, files and billing with production.';
+
 const UUID =
   /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
@@ -69,6 +89,7 @@ export class AccountDeletionService {
     private firebase: FirebaseService,
     private stripe: StripeService,
     private events: EventEmitter2,
+    private config: AppConfigService,
   ) {}
 
   private model(name: string): Model<any> {
@@ -76,6 +97,9 @@ export class AccountDeletionService {
   }
 
   async deleteAccount(artistId: string) {
+    if (isLocalApi(this.config.get('API_URL'))) {
+      throw new ForbiddenException(LOCAL_DELETE_REFUSED);
+    }
     if (typeof artistId !== 'string' || !artistId.trim()) {
       throw new BadRequestException('Missing account');
     }

@@ -28,6 +28,7 @@ import {
 import {
   ACCOUNT_OWNED,
   AccountDeletionService,
+  LOCAL_DELETE_REFUSED,
 } from './account-deletion.service';
 import { ACCOUNT_DELETING_EVENT } from './account-events';
 import { UsersController } from './users.controller';
@@ -95,6 +96,8 @@ describe('deleting an account', () => {
       return [];
     }),
   };
+  let apiUrl = 'https://admin.pmuforms.com';
+  const config = { get: jest.fn(() => apiUrl) };
   let service: AccountDeletionService;
 
   beforeAll(async () => {
@@ -111,10 +114,12 @@ describe('deleting an account', () => {
       firebase as never,
       stripe as never,
       events as never,
+      config as never,
     );
   });
 
   beforeEach(async () => {
+    apiUrl = 'https://admin.pmuforms.com';
     deletedUrls = [];
     deletedPaths = [];
     order = [];
@@ -163,6 +168,29 @@ describe('deleting an account', () => {
       );
     expect(routes).toEqual([handler]);
   });
+
+  it.each([
+    'http://localhost:3003',
+    'http://127.0.0.1:3333',
+    'http://studio.local:3000',
+    '',
+  ])(
+    'is refused on a local server (%s), which shares Firebase and Stripe with production',
+    async (local) => {
+      apiUrl = local;
+      await raw('appointments').insertOne({ id: 'ap1', artistId: 'a1' });
+
+      await expect(service.deleteAccount('a1')).rejects.toThrow(
+        LOCAL_DELETE_REFUSED,
+      );
+      expect(stripe.cancelAllSubscriptionsNow).not.toHaveBeenCalled();
+      expect(events.emitAsync).not.toHaveBeenCalled();
+      expect(firebase.deleteUser).not.toHaveBeenCalled();
+      expect(firebase.deleteFilesByUrl).not.toHaveBeenCalled();
+      expect(await m('users').countDocuments({ userId: 'a1' })).toBe(1);
+      expect(await m('appointments').countDocuments()).toBe(1);
+    },
+  );
 
   it('stops billing and lets go of Square before anything is deleted', async () => {
     await service.deleteAccount('a1');
