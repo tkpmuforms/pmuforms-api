@@ -7,8 +7,11 @@ import {
   IsPhoneNumber,
   IsUrl,
   IsBoolean,
+  IsIn,
+  MaxLength,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { HEARD_FROM, HeardFrom } from 'src/growth/attribution';
 
 export class UpdateBusinessNameDto {
   @IsString()
@@ -95,4 +98,16 @@ export class UpdateBusinessInfoDto {
   @IsString()
   @IsOptional()
   website?: string;
+}
+
+/** "How did you hear about PMU Forms?", answered during onboarding */
+export class UpdateHeardFromDto {
+  @IsIn(HEARD_FROM)
+  heardFrom: HeardFrom;
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(100)
+  heardFromOther?: string;
 }

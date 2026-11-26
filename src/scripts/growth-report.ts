@@ -12,7 +12,11 @@ import { Model } from 'mongoose';
 import { AppConfigModule } from 'src/config/config.module';
 import { DatabaseModule } from 'src/database/database.module';
 import { UserDocument } from 'src/database/schema';
-import { acquisitionChannel } from 'src/growth/attribution';
+import {
+  acquisitionChannel,
+  HEARD_FROM_LABELS,
+  HeardFrom,
+} from 'src/growth/attribution';
 
 @Module({ imports: [AppConfigModule, DatabaseModule] })
 class GrowthReportModule {}
@@ -86,11 +90,41 @@ export function buildGrowthReport(
       emails[step] = (emails[step] ?? 0) + 1;
   const optedOut = users.filter((u) => u.marketingEmailsOptOut).length;
 
+  // what they told us themselves, which covers chats and word of mouth
+  const byAnswer = new Map<string, { signups: number; paying: number }>();
+  for (const u of users) {
+    const answer = u.acquisition?.heardFrom as HeardFrom | undefined;
+    const label = answer
+      ? (HEARD_FROM_LABELS[answer] ?? answer)
+      : 'Not answered';
+    const row = byAnswer.get(label) ?? { signups: 0, paying: 0 };
+    row.signups += 1;
+    if (u.appStorePurchaseActive || u.stripeSubscriptionActive) row.paying += 1;
+    byAnswer.set(label, row);
+  }
+  const answerRows = [
+    ['How they heard about us', 'Signups', 'Paying now', 'Paying %'],
+    ...[...byAnswer.entries()]
+      .sort((a, b) => b[1].signups - a[1].signups)
+      .map(([label, r]) => [
+        label,
+        String(r.signups),
+        String(r.paying),
+        pct(r.paying, r.signups),
+      ]),
+  ];
+  const others = users
+    .map((u) => u.acquisition?.heardFromOther)
+    .filter((t): t is string => Boolean(t));
+
   return [
     `PMU Forms growth report: artists who signed up in the last ${days} days`,
     `(${(total / days).toFixed(1)} signups a day, ${(paying / days).toFixed(1)} of them paying now)`,
     '',
     table(rows),
+    '',
+    table(answerRows),
+    ...(others.length ? [`"Other" answers: ${others.join('; ')}`] : []),
     '',
     `Referrals: ${referred} signed up with a friend's link, ${rewarded} have paid (referrer credited)`,
     `Onboarding emails sent: day 1: ${emails['day-1']}, day 3: ${emails['day-3']}, day 7: ${emails['day-7']}; unsubscribed: ${optedOut}`,

@@ -21,6 +21,7 @@ import {
   TestPushNotificationDto,
   UpdateProfileDto,
   UpdateBusinessInfoDto,
+  UpdateHeardFromDto,
 } from './dto';
 
 @Controller('api/artists')
@@ -54,6 +55,22 @@ export class UsersController {
     );
 
     return { artist: artistDoc };
+  }
+
+  // "How did you hear about PMU Forms?", asked once during onboarding
+  @Roles(UserRole.ARTIST)
+  @OwnerOnly()
+  @Patch('/heard-from')
+  async updateHeardFrom(
+    @GetUser() artist: UserDocument,
+    @Body() dto: UpdateHeardFromDto,
+  ) {
+    await this.usersService.updateHeardFrom(
+      artist.userId,
+      dto.heardFrom,
+      dto.heardFromOther,
+    );
+    return { message: 'saved' };
   }
 
   @Roles(UserRole.ARTIST)

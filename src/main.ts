@@ -5,6 +5,7 @@ import * as express from 'express';
 import * as bodyParser from 'body-parser';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { parseTrustProxy } from './config/throttle';
+import { FirebaseService } from './firebase/firebase.service';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -36,6 +37,17 @@ async function bootstrap() {
 
   app.use(express.json({ limit: '5mb' }));
   app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+
+  // apps get photos as short-lived signed links (see
+  // PrivateFileLinksInterceptor); when one comes back, e.g. editing a note's
+  // text, store the stable link instead of one that expires
+  const firebase = app.get(FirebaseService, { strict: false });
+  app.use((req: express.Request, _res: express.Response, next: () => void) => {
+    if (req.body && typeof req.body === 'object') {
+      firebase.unsignStoredLinks(req.body);
+    }
+    next();
+  });
 
   await app.listen(PORT);
   console.log(`App listening on port ${PORT}...`);

@@ -9,7 +9,9 @@ import { HealthcheckModule } from './healthcheck/healthcheck.module';
 import { AppConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
 import { ServicesModule } from './services/services.module';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { FirebaseService } from './firebase/firebase.service';
+import { PrivateFileLinksInterceptor } from './firebase/private-file-links.interceptor';
 import { AuthGuard } from './auth/auth.guard';
 import { RolesGuard } from './auth/roles.guard';
 import { AppointmentsModule } from './appointments/appointments.module';
@@ -63,6 +65,12 @@ import { GrowthModule } from './growth/growth.module';
   controllers: [AppController],
   providers: [
     AppService,
+    FirebaseService,
+    // stored-file links go out as short-lived signed links
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: PrivateFileLinksInterceptor,
+    },
     {
       provide: APP_GUARD,
       useClass: AuthGuard,

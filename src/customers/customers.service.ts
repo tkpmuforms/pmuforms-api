@@ -1,4 +1,5 @@
 import type { ActorRef } from 'src/database/schema';
+import { collectStorageUrls, storedFileKey } from 'src/firebase/storage-urls';
 import {
   BadRequestException,
   ForbiddenException,
@@ -142,7 +143,32 @@ export class CustomersService {
     }
 
     await relationship.deleteOne();
-    await this.customerModel.deleteOne({ customerId });
+
+    const customer = await this.customerModel.findOne({ id: customerId });
+    if (!customer) return;
+
+    // still another artist's client: only this artist's notes (and their
+    // photos) go; the client's own record and login stay for the other artist
+    const otherArtists = await this.relationshipModel.countDocuments({
+      customerId,
+    });
+    if (otherArtists > 0) {
+      const mine = customer.notes?.filter((n) => n.artistId === artistId) ?? [];
+      if (mine.length) {
+        customer.notes = customer.notes.filter((n) => n.artistId !== artistId);
+        await customer.save();
+        await this.firebaseService.deleteFilesByUrl(
+          mine.map((n) => n.imageUrl),
+        );
+      }
+      return;
+    }
+
+    // every file the record links to: note photos, signature, profile photo
+    const files = collectStorageUrls(customer.toObject());
+    await this.customerModel.deleteOne({ id: customerId });
+    await this.firebaseService.deleteFilesByUrl(files);
+
     const uuidRegex =
       /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
     if (!uuidRegex.test(customerId)) {
@@ -230,6 +256,14 @@ export class CustomersService {
       );
     }
 
+    // a replaced photo's file goes too, once the note no longer points at it
+    // (compared by file: the same photo can come back as a different link)
+    const replacedImage =
+      dto?.imageUrl &&
+      storedFileKey(customer.notes[noteIndex].imageUrl) !==
+        storedFileKey(dto.imageUrl)
+        ? customer.notes[noteIndex].imageUrl
+        : undefined;
     if (dto?.imageUrl) {
       customer.notes[noteIndex].imageUrl = dto.imageUrl;
     }
@@ -241,6 +275,9 @@ export class CustomersService {
     customer.notes[noteIndex].date = new Date();
 
     await customer.save();
+    if (replacedImage) {
+      await this.firebaseService.deleteFilesByUrl([replacedImage]);
+    }
 
     return customer.notes[noteIndex];
   }
@@ -283,6 +320,10 @@ export class CustomersService {
     const deletedNote = customer.notes.splice(noteIndex, 1);
 
     await customer.save();
+    // and its photo, which would otherwise outlive the note
+    await this.firebaseService.deleteFilesByUrl(
+      deletedNote.map((note) => note.imageUrl),
+    );
 
     return deletedNote;
   }

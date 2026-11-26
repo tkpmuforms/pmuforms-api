@@ -94,6 +94,39 @@ export function acquisitionChannel(a: Acquisition | undefined | null): string {
   return 'direct';
 }
 
+/**
+ * The artist's own answer to "How did you hear about PMU Forms?", asked
+ * once during onboarding. It covers what tracking can't see: links shared in
+ * chats, word of mouth, typed addresses.
+ */
+export const HEARD_FROM = [
+  'google',
+  'instagram',
+  'facebook',
+  'tiktok',
+  'youtube',
+  'another_artist',
+  'academy_trainer',
+  'app_store',
+  'other',
+] as const;
+export type HeardFrom = (typeof HEARD_FROM)[number];
+
+export const HEARD_FROM_LABELS: Record<HeardFrom, string> = {
+  google: 'Google search',
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+  tiktok: 'TikTok',
+  youtube: 'YouTube',
+  another_artist: 'Another artist or friend',
+  academy_trainer: 'A PMU academy or trainer',
+  app_store: 'App Store',
+  other: 'Other',
+};
+
+/** the "Other" text: trimmed, no control characters, at most 100 long */
+export const cleanHeardFromOther = (value: unknown) => text(value, 100);
+
 // no 0/O/1/I so codes read clearly when shared out loud
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 

@@ -765,7 +765,13 @@ describe('healing check-ins', () => {
           to: 'artist@example.com',
           subject: 'Jane Doe sent a healing photo',
         }),
-      );
+      ); // a link to the app, never the photo itself
+      const email = (
+        ctx.utilsService.sendEmail.mock.calls as unknown as [
+          { subject: string; message: string },
+        ][]
+      ).find(([o]) => o.subject.includes('healing photo'))?.[0];
+      expect(email?.message).not.toContain('photo.jpg');
     });
 
     it('accepts only images, and only up to the limit', async () => {

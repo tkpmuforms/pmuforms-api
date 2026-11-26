@@ -46,6 +46,10 @@ export class Acquisition {
   @Prop({ type: Date }) firstSeenAt?: Date;
   /** web, ios, android, or unknown (older app versions) */
   @Prop() platform?: string;
+  /** their own answer to "How did you hear about PMU Forms?" (HEARD_FROM) */
+  @Prop() heardFrom?: string;
+  /** what they typed when the answer was "Other" */
+  @Prop() heardFromOther?: string;
 }
 
 @Schema({ timestamps: true })

@@ -545,7 +545,7 @@ export class ClientMessagesService {
       imageUrl: url,
       clientName,
     });
-    this.notifyArtistOfPhoto(appointment, clientName, url).catch((error) =>
+    this.notifyArtistOfPhoto(appointment, clientName).catch((error) =>
       this.logger.error(
         `Could not notify artist of healing photo: ${(error as Error).message}`,
       ),
@@ -669,10 +669,13 @@ export class ClientMessagesService {
   private async notifyArtistOfPhoto(
     appointment: AppointmentDocument,
     clientName: string,
-    url: string,
   ) {
     const artist = appointment.artist;
     if (!artist) return;
+    const appUrl = this.config.get('ARTIST_APP_URL')?.replace(/\/+$/, '');
+    const notesUrl = appUrl
+      ? `${appUrl}/clients/${encodeURIComponent(appointment.customerId)}/notes`
+      : '';
 
     if (artist.fcmToken) {
       await this.utilsService
@@ -687,8 +690,13 @@ export class ClientMessagesService {
     await this.utilsService.sendEmail({
       to: artist.email,
       subject: `${clientName} sent a healing photo`,
-      message: `<p>${clientName.replace(/[<>&]/g, '')} sent a photo of how their healing is going. It's also saved in their notes in PMU Forms.</p>
-        <p><img src="${url}" alt="Healing photo" style="max-width:100%;border-radius:8px;" /></p>`,
+      // a link to the app, not the photo: a client's health photo shouldn't
+      // sit in an inbox at a link that never expires
+      message: `<p>${clientName.replace(/[<>&]/g, '')} sent a photo of how their healing is going. It's saved in their notes in PMU Forms.</p>${
+        notesUrl
+          ? `<p><a href="${notesUrl}" style="display:inline-block;padding:10px 18px;border-radius:999px;background:#8e2d8e;color:#ffffff;text-decoration:none;font-weight:600;">View the photo</a></p>`
+          : ''
+      }`,
     });
   }
 

@@ -1,4 +1,10 @@
 import {
+  DOWNLOAD_URLS_IN_JSON,
+  rewriteStrings,
+  storageObjectFromUrl,
+  storedUrlFromSignedUrl,
+} from './storage-urls';
+import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
@@ -6,7 +12,6 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import firebaseAdmin from 'firebase-admin';
-import { randomUUID } from 'node:crypto';
 import { getMessaging } from 'firebase-admin/messaging';
 import { FirebaseAuthError, getAuth } from 'firebase-admin/auth';
 import { AppConfigService } from 'src/config/config.service';
@@ -181,9 +186,10 @@ export class FirebaseService {
   }
 
   /**
-   * Uploads a file and returns the same kind of long-lived download URL the
-   * client SDK's getDownloadURL() gives, so stored form data looks identical
-   * whether the upload came from the browser or from the API.
+   * Uploads a file with no public download token and returns its stored
+   * link (the same shape the apps' uploads have, minus the token). The link
+   * opens for no one on its own: responses swap it for a short-lived signed
+   * link (see PrivateFileLinksInterceptor).
    */
   async uploadFile(params: {
     path: string;
@@ -191,19 +197,15 @@ export class FirebaseService {
     contentType: string;
   }) {
     const bucket = this.getBucket();
-    const downloadToken = randomUUID();
 
     await bucket.file(params.path).save(params.data, {
       resumable: false,
       contentType: params.contentType,
-      metadata: {
-        metadata: { firebaseStorageDownloadTokens: downloadToken },
-      },
     });
 
     return `https://firebasestorage.googleapis.com/v0/b/${
       bucket.name
-    }/o/${encodeURIComponent(params.path)}?alt=media&token=${downloadToken}`;
+    }/o/${encodeURIComponent(params.path)}?alt=media`;
   }
 
   /**
@@ -239,6 +241,130 @@ export class FirebaseService {
         responseDisposition: `${disposition}; filename="${safeName}"`,
       });
     return url;
+  }
+
+  private bucketNames?: Set<string>;
+  // signed links by file, reused while they have a while left so a page's
+  // images keep the same address (and stay cached) between requests
+  private signedLinks = new Map<string, { url: string; expires: number }>();
+
+  /**
+   * A one-hour signed link for one of our stored files, so the long-lived
+   * download link never leaves the API. Anything that isn't one of our
+   * links, or can't be signed, is returned unchanged.
+   */
+  async signedLinkFor(storedUrl: string): Promise<string> {
+    const target = storageObjectFromUrl(storedUrl, this.ourBuckets());
+    if (!target) return storedUrl;
+    const key = `${target.bucket}/${target.path}`;
+    const now = Date.now();
+    const cached = this.signedLinks.get(key);
+    if (cached && cached.expires - now > 20 * 60_000) return cached.url;
+    try {
+      const expires = now + 60 * 60_000;
+      const [url] = await firebaseAdmin
+        .storage()
+        .bucket(target.bucket)
+        .file(target.path)
+        .getSignedUrl({ version: 'v4', action: 'read', expires });
+      if (this.signedLinks.size >= 5000) this.signedLinks.clear();
+      this.signedLinks.set(key, { url, expires });
+      return url;
+    } catch (error) {
+      console.error(`unable to sign a link for ${target.path}`, error);
+      return storedUrl;
+    }
+  }
+
+  /**
+   * A response body with every stored-file link in it swapped for a signed
+   * one. Bodies without any are returned as they are.
+   */
+  async signStoredLinks<T>(body: T): Promise<T> {
+    if (body == null || typeof body !== 'object' || Buffer.isBuffer(body)) {
+      return body;
+    }
+    let json: string | undefined;
+    try {
+      json = JSON.stringify(body);
+    } catch {
+      return body;
+    }
+    if (!json || !json.includes('firebasestorage.googleapis.com')) return body;
+    const links = [...new Set(json.match(DOWNLOAD_URLS_IN_JSON) ?? [])];
+    const signed = new Map<string, string>();
+    await Promise.all(
+      links.map(async (link) =>
+        signed.set(link, await this.signedLinkFor(link)),
+      ),
+    );
+    return JSON.parse(
+      json.replace(DOWNLOAD_URLS_IN_JSON, (link) => signed.get(link) ?? link),
+    );
+  }
+
+  /**
+   * A request body with any of our signed links turned back into the stable
+   * link we store, so a record never saves a link that expires.
+   */
+  unsignStoredLinks<T>(body: T): T {
+    const buckets = this.ourBuckets();
+    return rewriteStrings(body, (s) =>
+      s.includes('X-Goog-Signature=')
+        ? storedUrlFromSignedUrl(s, buckets)
+        : null,
+    ) as T;
+  }
+
+  /** the buckets our download links may point at */
+  private ourBuckets(): Set<string> {
+    if (this.bucketNames) return this.bucketNames;
+    const buckets = new Set<string>();
+    const configured = this.config.get('FIREBASE_STORAGE_BUCKET');
+    if (configured) buckets.add(configured);
+    try {
+      const { project_id: projectId } = JSON.parse(
+        this.config.get('FIREBASE_SERVICE_ACCOUNT_JSON'),
+      );
+      if (projectId) {
+        buckets.add(`${projectId}.appspot.com`);
+        buckets.add(`${projectId}.firebasestorage.app`);
+      }
+    } catch {
+      // only the configured bucket then
+    }
+    this.bucketNames = buckets;
+    return buckets;
+  }
+
+  /**
+   * Deletes the files behind these download links, e.g. when a note, a
+   * client or an account is deleted. Best effort: links that aren't ours
+   * are skipped, and a file that's already gone or fails to delete is
+   * logged, never thrown, so the record's own delete still goes through.
+   * Returns how many files were deleted.
+   */
+  async deleteFilesByUrl(urls: Iterable<unknown>): Promise<number> {
+    const buckets = this.ourBuckets();
+    const targets = new Map<string, { bucket: string; path: string }>();
+    for (const url of urls) {
+      const target = storageObjectFromUrl(url, buckets);
+      if (target) targets.set(`${target.bucket}/${target.path}`, target);
+    }
+    let deleted = 0;
+    for (const { bucket, path } of targets.values()) {
+      try {
+        await firebaseAdmin
+          .storage()
+          .bucket(bucket)
+          .file(path)
+          .delete({ ignoreNotFound: true });
+        deleted++;
+      } catch (error) {
+        console.error(`unable to delete stored file ${path}`, error);
+      }
+    }
+    return deleted;
   }
 
   async deleteFileFromBucket(filePath: string) {
