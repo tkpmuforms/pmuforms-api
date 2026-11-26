@@ -7,6 +7,11 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { OnEvent } from '@nestjs/event-emitter';
+import {
+  ACCOUNT_DELETING_EVENT,
+  AccountDeletingPayload,
+} from 'src/users/account-events';
 import { JwtService } from '@nestjs/jwt';
 import { Model } from 'mongoose';
 import { randomUUID } from 'node:crypto';
@@ -272,6 +277,16 @@ export class IntegrationsService {
       },
       { upsert: true, new: true },
     );
+  }
+
+  /** an account being deleted gives back its Square access first */
+  @OnEvent(ACCOUNT_DELETING_EVENT)
+  async releaseForDeletedAccount({ artistId }: AccountDeletingPayload) {
+    try {
+      await this.disconnectSquare(artistId);
+    } catch {
+      // not connected, or Square unreachable: the record is deleted anyway
+    }
   }
 
   async disconnectSquare(artistId: string) {

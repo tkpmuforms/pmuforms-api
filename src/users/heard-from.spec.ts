@@ -39,8 +39,6 @@ describe('"How did you hear about PMU Forms?"', () => {
       unused,
       unused,
       unused,
-      unused,
-      unused,
     );
   });
 

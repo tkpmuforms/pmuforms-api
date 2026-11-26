@@ -14,6 +14,8 @@ import {
   SubscriptionPlans,
 } from './promo-codes';
 
+const ENDED_SUBSCRIPTION = new Set<string>(['canceled', 'incomplete_expired']);
+
 @Injectable()
 export class StripeService {
   private readonly logger = new Logger(StripeService.name);
@@ -237,6 +239,46 @@ export class StripeService {
         description: 'Error getting stripe subscription',
       });
     }
+  }
+
+  /**
+   * Ends every live subscription the customer has, right away (used when an
+   * artist deletes their account). Missing or already-ended ones are fine.
+   */
+  async cancelAllSubscriptionsNow(params: {
+    customerId?: string;
+    subscriptionId?: string;
+  }) {
+    const ids = new Set<string>();
+    if (params.subscriptionId) ids.add(params.subscriptionId);
+    if (params.customerId) {
+      try {
+        const list = await this.stripe.subscriptions.list({
+          customer: params.customerId,
+          status: 'all',
+          limit: 100,
+        });
+        list.data
+          .filter((s) => !ENDED_SUBSCRIPTION.has(s.status))
+          .forEach((s) => ids.add(s.id));
+      } catch (error) {
+        if ((error as { code?: string })?.code !== 'resource_missing') {
+          throw error;
+        }
+      }
+    }
+    for (const id of ids) {
+      try {
+        const sub = await this.stripe.subscriptions.retrieve(id);
+        if (ENDED_SUBSCRIPTION.has(sub.status)) continue;
+        await this.stripe.subscriptions.cancel(id);
+      } catch (error) {
+        if ((error as { code?: string })?.code !== 'resource_missing') {
+          throw error;
+        }
+      }
+    }
+    return [...ids];
   }
 
   async updateSubscription(params: {

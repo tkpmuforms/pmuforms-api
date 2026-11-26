@@ -10,6 +10,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
+import { AccountDeletionService } from './account-deletion.service';
 import { GetUser, Roles } from 'src/auth/decorator';
 import { UserRole } from 'src/enums';
 import { CustomerDocument, UserDocument } from 'src/database/schema';
@@ -26,7 +27,10 @@ import {
 
 @Controller('api/artists')
 export class UsersController {
-  constructor(private usersService: UsersService) {}
+  constructor(
+    private usersService: UsersService,
+    private accountDeletion: AccountDeletionService,
+  ) {}
 
   @Roles(UserRole.ARTIST)
   @OwnerOnly()
@@ -172,12 +176,13 @@ export class UsersController {
     return { profile };
   }
 
+  /** the signed-in owner's own account; nobody can delete someone else's */
   @Roles(UserRole.ARTIST)
   @OwnerOnly()
-  @Delete('/:artistId')
-  async deleteArtist(@Param('artistId') artistId: string) {
-    await this.usersService.deleteArtist(artistId);
+  @Delete('/delete-me')
+  async deleteMyAccount(@GetUser('userId') artistId: string) {
+    await this.accountDeletion.deleteAccount(artistId);
 
-    return { message: 'success' };
+    return { message: 'Your account has been deleted' };
   }
 }

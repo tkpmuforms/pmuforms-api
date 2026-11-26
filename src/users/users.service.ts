@@ -1,8 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   AppointmentDocument,
-  ClientMessageDocument,
-  CustomerDocument,
   FilledFormDocument,
   RelationshipDocument,
   UserDocument,
@@ -20,11 +18,9 @@ import {
 } from './dto';
 import { DateTime } from 'luxon';
 import { FilledFormStatus } from 'src/enums';
-import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
-import { DeleteArtistEvent } from './users.events';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { FirebaseService } from 'src/firebase/firebase.service';
 import { Logger } from '@nestjs/common';
-import { collectStorageUrls } from 'src/firebase/storage-urls';
 import { cleanHeardFromOther, HeardFrom } from 'src/growth/attribution';
 
 @Injectable()
@@ -46,10 +42,6 @@ export class UsersService {
     private utilsService: UtilsService,
     private firebaseService: FirebaseService,
     private eventEmitter: EventEmitter2,
-    @InjectModel('customers')
-    private customerModel: Model<CustomerDocument>,
-    @InjectModel('client-messages')
-    private clientMessageModel: Model<ClientMessageDocument>,
   ) {}
 
   async updateBusinessName(artistId: string, buinessName: string) {
@@ -364,69 +356,6 @@ export class UsersService {
       todaysSchedule,
       allAppointments,
     };
-  }
-
-  async deleteArtist(artistId: string) {
-    this.eventEmitter.emit('user.delete', new DeleteArtistEvent({ artistId }));
-    return { message: 'success' };
-  }
-
-  @OnEvent('user.delete', { async: true })
-  async deleteArtistEventHandler({ payload }: DeleteArtistEvent) {
-    const artist = await this.userModel.findOne({ userId: payload.artistId });
-
-    if (!artist) {
-      return;
-    }
-
-    const { artistId } = payload;
-
-    // first every file their records link to, while the records still exist:
-    // their signature, signed appointments, form answers (photos and
-    // signatures), note photos and healing photos
-    const files = new Set<string>();
-    collectStorageUrls(artist.signature_url, files);
-    const [appointments, filledForms, customers, messages] = await Promise.all([
-      this.appointmentModel.find({ artistId }, { signature_url: 1 }).lean(),
-      this.filledFormModel.find({ artistId }, { data: 1 }).lean(),
-      this.customerModel
-        .find({ 'notes.artistId': artistId }, { notes: 1 })
-        .lean(),
-      this.clientMessageModel.find({ artistId }, { photoUrls: 1 }).lean(),
-    ]);
-    appointments.forEach((a) => collectStorageUrls(a.signature_url, files));
-    filledForms.forEach((f) => collectStorageUrls(f.data, files));
-    customers.forEach((c) =>
-      (c.notes ?? [])
-        .filter((n) => n.artistId === artistId)
-        .forEach((n) => collectStorageUrls(n.imageUrl, files)),
-    );
-    messages.forEach((m) => collectStorageUrls(m.photoUrls, files));
-
-    await this.filledFormModel.deleteMany({ artistId });
-    await this.formTemplateModel.deleteMany({ artistId });
-    await this.appointmentModel.deleteMany({ artistId });
-    await this.relationshipModel.deleteMany({ artistId });
-    // their notes on clients (clients themselves can belong to other artists),
-    // and any care emails still waiting to go out
-    await this.customerModel.updateMany(
-      { 'notes.artistId': artistId },
-      { $pull: { notes: { artistId } } },
-    );
-    await this.clientMessageModel.deleteMany({ artistId });
-    await this.userModel.deleteOne({ userId: artistId });
-    await this.deleteArtistFirebaseAuth(artistId);
-    const deleted = await this.firebaseService.deleteFilesByUrl(files);
-    this.logger.log(`deleted ${deleted} stored file(s) for ${artistId}`);
-  }
-
-  private async deleteArtistFirebaseAuth(artistId: string) {
-    try {
-      await this.firebaseService.deleteUser(artistId);
-    } catch (error) {
-      this.logger.log(`XXX unable to delete firebase auth for-${artistId} XXX`);
-      this.logger.error(error);
-    }
   }
 
   async updateProfile(artistId: string, dto: UpdateProfileDto) {

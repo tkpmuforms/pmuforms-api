@@ -10,7 +10,6 @@ import {
   RelationshipSchema,
   UserSchema,
 } from 'src/database/schema';
-import { UsersService } from 'src/users/users.service';
 import { collectStorageUrls, storageObjectFromUrl } from './storage-urls';
 
 jest.setTimeout(120_000);
@@ -74,7 +73,6 @@ describe('deleting records deletes their stored files', () => {
     deleteUser: jest.fn(),
   };
   let customersService: CustomersService;
-  let usersService: UsersService;
 
   beforeAll(async () => {
     mongod = await MongoMemoryServer.create();
@@ -95,21 +93,6 @@ describe('deleting records deletes their stored files', () => {
       customers,
       models.appointments as never,
       models.filledForms as never,
-    );
-    const unused = null as never;
-    usersService = new UsersService(
-      models.relationships as never,
-      models.users as never,
-      models.filledForms as never,
-      models.appointments as never,
-      conn.model('form-templates', AppointmentSchema) as never,
-      unused,
-      unused,
-      unused,
-      firebase as never,
-      unused,
-      customers,
-      models.clientMessages as never,
     );
   });
 
@@ -212,52 +195,5 @@ describe('deleting records deletes their stored files', () => {
     expect(deletedUrls).toEqual([url('images/a1/n1.jpg')]);
     // and their own login is left alone
     expect(firebase.deleteUser).not.toHaveBeenCalled();
-  });
-
-  it('closing an account deletes all its files, notes and waiting emails', async () => {
-    await models.users.collection.insertOne({
-      userId: 'a1',
-      signature_url: url('signatures/artists/a1.png'),
-    });
-    await clientOf(
-      ['a1', 'a2'],
-      [
-        note('n1', 'a1', url('images/a1/n1.jpg')),
-        note('n2', 'a2', url('images/a2/n2.jpg')),
-      ],
-    );
-    await models.appointments.collection.insertOne({
-      id: 'ap1',
-      artistId: 'a1',
-      signature_url: url('6signatures/a1/ap1/s.png'),
-    });
-    await models.filledForms.collection.insertOne({
-      artistId: 'a1',
-      data: { sections: [{ value: url('images/c1/form.jpg') }] },
-    });
-    await models.clientMessages.collection.insertOne({
-      id: 'm1',
-      artistId: 'a1',
-      photoUrls: [url('healing-photos/c1/h.jpg')],
-    });
-
-    await usersService.deleteArtistEventHandler({
-      payload: { artistId: 'a1' },
-    } as never);
-
-    expect(deletedUrls.sort()).toEqual(
-      [
-        url('signatures/artists/a1.png'),
-        url('images/a1/n1.jpg'),
-        url('6signatures/a1/ap1/s.png'),
-        url('images/c1/form.jpg'),
-        url('healing-photos/c1/h.jpg'),
-      ].sort(),
-    );
-    // the other artist's note on the shared client stays
-    const left = await customers.findOne({ id: 'c1' }).lean();
-    expect(left?.notes.map((n) => n.id)).toEqual(['n2']);
-    expect(await models.clientMessages.countDocuments()).toBe(0);
-    expect(await models.users.countDocuments()).toBe(0);
   });
 });
