@@ -34,6 +34,7 @@ import { ClientMessagesModule } from './client-messages/client-messages.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { GrowthModule } from './growth/growth.module';
 
+import { PlansModule } from './plans/plans.module';
 @Module({
   imports: [
     TeamModule,
@@ -60,6 +61,7 @@ import { GrowthModule } from './growth/growth.module';
     ClientMessagesModule,
     InventoryModule,
     GrowthModule,
+    PlansModule,
     TurnstileModule,
   ],
   controllers: [AppController],

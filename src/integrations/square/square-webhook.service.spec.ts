@@ -8,6 +8,7 @@ import { IntegrationProvider, IntegrationStatus } from 'src/enums';
 import { SquareWebhookService } from './square-webhook.service';
 import { isValidSquareSignature } from './square-webhook.signature';
 import { SquareApiError } from './square.service';
+import { PlanLimitException } from 'src/plans/plan-limits';
 
 const SIGNATURE_KEY = 'sig-key';
 const WEBHOOK_URL = 'https://api.example.com/api/integrations/square/webhook';
@@ -38,6 +39,9 @@ function setup(
     squareCustomer?: any;
     existingAppointment?: any;
     signatureKey?: string | null;
+    /** a Starter limit the booking runs into */
+    limit?: 'clients' | 'appointments';
+    isClient?: boolean;
   } = {},
 ) {
   const integration = {
@@ -114,6 +118,21 @@ function setup(
     findOrCreateCustomerForArtist: jest
       .fn()
       .mockResolvedValue({ id: 'customer-1' }),
+    isClientOfArtist: jest.fn().mockResolvedValue(overrides.isClient ?? false),
+  };
+  const planLimits = {
+    assertCanAddClient: jest.fn(async () => {
+      if (overrides.limit === 'clients') {
+        throw new PlanLimitException('clients', 'full');
+      }
+    }),
+    assertCanAddAppointment: jest.fn(async () => {
+      if (overrides.limit === 'appointments') {
+        throw new PlanLimitException('appointments', 'full');
+      }
+    }),
+    afterClientAdded: jest.fn(async () => undefined),
+    afterAppointmentAdded: jest.fn(async () => undefined),
   };
   const integrationModel = {
     find: jest.fn(() => ({
@@ -140,6 +159,7 @@ function setup(
     appointmentModel as any,
     userModel as any,
     paymentRequests as any,
+    planLimits as never,
   );
 
   const deliver = (body = bookingEvent()) =>
@@ -155,6 +175,7 @@ function setup(
     integrationModel,
     appointmentModel,
     paymentRequests,
+    planLimits,
   };
 }
 
@@ -216,8 +237,42 @@ describe('SquareWebhookService', () => {
       {
         notifyCustomer: true,
         source: { provider: 'square', bookingId: 'BOOKING_1' },
+        limitSource: 'square',
       },
     );
+  });
+
+  it.each(['clients', 'appointments'] as const)(
+    'adds nothing when a Starter %s limit is reached',
+    async (limit) => {
+      const { deliver, appointmentsService, customersService, planLimits } =
+        setup({ limit });
+
+      await deliver();
+
+      expect(planLimits.assertCanAddClient).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          source: 'square',
+          clientName: 'Ada Lovelace',
+          clientEmail: 'Ada@Example.com',
+        }),
+      );
+      expect(
+        customersService.findOrCreateCustomerForArtist,
+      ).not.toHaveBeenCalled();
+      expect(appointmentsService.bookAppointment).not.toHaveBeenCalled();
+    },
+  );
+
+  it("doesn't count an existing client against the client limit", async () => {
+    const { deliver, appointmentsService, planLimits } = setup({
+      isClient: true,
+    });
+    await deliver();
+    expect(planLimits.assertCanAddClient).not.toHaveBeenCalled();
+    expect(planLimits.assertCanAddAppointment).toHaveBeenCalled();
+    expect(appointmentsService.bookAppointment).toHaveBeenCalled();
   });
 
   it('imports on booking.updated once the booking is accepted', async () => {

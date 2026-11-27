@@ -69,6 +69,12 @@ const setup = () => {
     customerModel as never,
     appointmentModel as never,
     {} as never,
+    {
+      assertCanAddClient: async () => undefined,
+      assertCanAddAppointment: async () => undefined,
+      afterClientAdded: async () => undefined,
+      afterAppointmentAdded: async () => undefined,
+    } as never,
   );
   return { service, relationshipModel, appointmentModel, customerModel };
 };

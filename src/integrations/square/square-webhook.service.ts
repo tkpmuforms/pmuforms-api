@@ -21,6 +21,8 @@ import { PaymentRequestsService } from '../payments/payment-requests.service';
 import { isValidSquareSignature } from './square-webhook.signature';
 import { SquareApiError, SquareService } from './square.service';
 import { SquareCustomer, SquareWebhookEvent } from './square.types';
+import { PlanLimitsService } from 'src/plans/plan-limits.service';
+import { PlanLimitException } from 'src/plans/plan-limits';
 
 const BOOKING_EVENTS = ['booking.created', 'booking.updated'];
 const REVOKED_EVENT = 'oauth.authorization.revoked';
@@ -51,6 +53,7 @@ export class SquareWebhookService {
     @InjectModel('users')
     private readonly userModel: Model<UserDocument>,
     private readonly paymentRequests: PaymentRequestsService,
+    private readonly planLimits: PlanLimitsService,
   ) {}
 
   /**
@@ -317,14 +320,46 @@ export class SquareWebhookService {
       return skip('Square customer has no email address');
     }
 
+    // Starter limits: checked before the client is added, so a booking over
+    // the limit adds nothing; the artist is emailed about it
+    const clientName = this.customerName(squareCustomer);
+    const isNewClient = !(await this.customersService.isClientOfArtist(
+      artistId,
+      squareCustomer.email_address,
+    ));
+    try {
+      const ctx = {
+        source: 'square' as const,
+        clientName,
+        clientEmail: squareCustomer.email_address,
+      };
+      if (isNewClient) {
+        await this.planLimits.assertCanAddClient(artist, {
+          ...ctx,
+          appointmentDate,
+        });
+      }
+      await this.planLimits.assertCanAddAppointment(
+        artist,
+        appointmentDate,
+        ctx,
+      );
+    } catch (error) {
+      if (error instanceof PlanLimitException) {
+        return skip(`Starter ${error.kind} limit reached`);
+      }
+      throw error;
+    }
+
     const customer = await this.customersService.findOrCreateCustomerForArtist(
       artistId,
       {
         email: squareCustomer.email_address,
-        name: this.customerName(squareCustomer),
+        name: clientName,
         phone: squareCustomer.phone_number,
       },
     );
+    if (isNewClient) void this.planLimits.afterClientAdded(artist);
 
     try {
       const appointment = await this.appointmentsService.bookAppointment(
@@ -335,6 +370,7 @@ export class SquareWebhookService {
         {
           notifyCustomer: true,
           source: { provider: IntegrationProvider.SQUARE, bookingId },
+          limitSource: 'square',
         },
       );
 

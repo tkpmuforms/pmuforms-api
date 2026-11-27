@@ -103,6 +103,10 @@ class User {
   @Prop()
   fcmToken?: string;
 
+  /** Starter limit emails already sent, e.g. "clients-warn", "appointments-full-2026-12" */
+  @Prop({ type: [String], default: [] })
+  planLimitNotices: string[];
+
   /** push tokens for every phone the owner is logged in on */
   @Prop({ type: [String], default: [] })
   fcmTokens: string[];

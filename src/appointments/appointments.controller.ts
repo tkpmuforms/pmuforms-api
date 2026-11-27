@@ -76,7 +76,7 @@ export class AppointmentsController {
       dto.artistId,
       customer.id,
       dto.services,
-      { timeZone: dto.timeZone },
+      { timeZone: dto.timeZone, limitSource: 'online' },
     );
 
     return { appointment };

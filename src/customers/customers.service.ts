@@ -39,6 +39,7 @@ import { randomUUID } from 'node:crypto';
 import { FirebaseService } from 'src/firebase/firebase.service';
 import { FilledFormStatus, NoteKind } from 'src/enums';
 import { UserRecord } from 'firebase-admin/auth';
+import { PlanLimitsService } from 'src/plans/plan-limits.service';
 
 @Injectable()
 export class CustomersService {
@@ -54,6 +55,7 @@ export class CustomersService {
     private appointmentModel: Model<AppointmentDocument>,
     @InjectModel('filled-forms')
     private filledFormModel: Model<FilledFormDocument>,
+    private planLimits: PlanLimitsService,
   ) {}
 
   private async checkRelationship({
@@ -572,6 +574,12 @@ export class CustomersService {
       }
     }
 
+    // Starter: 10 clients in the account
+    const artist = await this.userModel.findOne({ userId: artistId });
+    if (artist) {
+      await this.planLimits.assertCanAddClient(artist, { source: 'artist' });
+    }
+
     const customerId = customer?.id ?? firebaseUser?.uid ?? randomUUID();
 
     if (!customer) {
@@ -588,7 +596,24 @@ export class CustomersService {
       { artistId, customerId: customer.id },
       { upsert: true },
     );
+    if (artist) void this.planLimits.afterClientAdded(artist);
     return customer;
+  }
+
+  /** Whether this email is already one of the artist's clients. */
+  async isClientOfArtist(artistId: string, rawEmail: string) {
+    const email = rawEmail.trim().toLowerCase();
+    const customers = await this.customerModel
+      .find({ email: { $in: [email, rawEmail] } })
+      .select('id')
+      .lean<Array<{ id: string }>>();
+    if (!customers.length) return false;
+    return Boolean(
+      await this.relationshipModel.exists({
+        artistId,
+        customerId: { $in: customers.map((c) => c.id) },
+      }),
+    );
   }
 
   /**

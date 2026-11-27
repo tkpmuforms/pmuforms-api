@@ -93,6 +93,12 @@ describe('deleting records deletes their stored files', () => {
       customers,
       models.appointments as never,
       models.filledForms as never,
+      {
+        assertCanAddClient: async () => undefined,
+        assertCanAddAppointment: async () => undefined,
+        afterClientAdded: async () => undefined,
+        afterAppointmentAdded: async () => undefined,
+      } as never,
     );
   });
 

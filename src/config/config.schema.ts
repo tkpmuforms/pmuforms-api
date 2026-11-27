@@ -70,6 +70,12 @@ export const configSchema = z.object({
     (v) => (v === '' ? undefined : v),
     z.string().optional(),
   ),
+  // Starter: $9.99/month with 10 clients and 5 appointments a month. Must be
+  // set to offer Starter; never picked automatically.
+  STRIPE_STARTER_PRICE_ID: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().optional(),
+  ),
 
   // OpenAI writes pre-care/aftercare emails and drafts pre-care forms. Without
   // a key, emails fall back to the form text as written.

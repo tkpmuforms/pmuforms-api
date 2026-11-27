@@ -53,6 +53,12 @@ describe("recording that a client's ID was checked", () => {
       unused,
       unused,
       unused,
+      {
+        assertCanAddClient: async () => undefined,
+        assertCanAddAppointment: async () => undefined,
+        afterClientAdded: async () => undefined,
+        afterAppointmentAdded: async () => undefined,
+      } as never,
     );
   });
 

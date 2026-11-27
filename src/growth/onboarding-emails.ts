@@ -1,6 +1,7 @@
 import { escapeHtml } from 'src/utils/html';
 import {
   offerSentence,
+  PLANS_SENTENCE,
   SETUP_STEPS,
   SetupStepKey,
   WelcomeOffer,
@@ -72,6 +73,8 @@ const check = (done: boolean, text: string, href: string) =>
      ${done ? `<span style="color:#6b7280;text-decoration:line-through;">${escapeHtml(text)}</span>` : `<a href="${escapeHtml(href)}" style="color:#111;">${escapeHtml(text)}</a>`}
    </li>`;
 
+const plansLine = `<p style="${P}">${PLANS_SENTENCE}</p>`;
+
 const discountLine = (facts: OnboardingFacts) =>
   facts.offer
     ? `<p style="${P}background:#f7eef9;border-radius:8px;padding:12px 14px;">&#127873; ${offerSentence(facts.offer)}</p>`
@@ -91,6 +94,7 @@ export function renderOnboardingEmail(
          <ul style="margin:0 0 8px 0;padding:0;">
            ${SETUP_STEPS.map((s) => check(facts.done[s.key], s.title, links.app + s.path)).join('')}
          </ul>
+         ${plansLine}
          ${discountLine(facts)}
          ${button(links.app, 'Finish setting up')}`,
         links,
@@ -112,6 +116,7 @@ export function renderOnboardingEmail(
            <li style="margin:0 0 8px 0;font-size:15px;line-height:1.5;"><strong>Signed forms stored for you</strong>, ready if you ever need them</li>
          </ul>
          <p style="${P}">Work with other artists? <strong>Invite up to 5 people to your account at no extra cost.</strong> Everyone works with the same clients and forms, and each appointment shows who performed it.</p>
+         ${plansLine}
          ${discountLine(facts)}
          ${button(links.subscribe, 'See plans')}`,
         links,
@@ -125,6 +130,7 @@ export function renderOnboardingEmail(
       `<p style="${P}">${greeting(facts)}</p>
        <p style="${P}">You signed up for PMU Forms a week ago. If something got in the way, or you're not sure it fits how you work, reply and tell us. A real person reads every reply, and we're happy to walk you through it.</p>
        <p style="${P}">When you're ready, subscribing unlocks your personal form link, so clients can fill out and sign their forms from their phone before they arrive.</p>
+       <p style="${P}">Only take a few clients a month? That's what <strong>Starter</strong> is for: <strong>$9.99 a month</strong>, every feature included, for up to 10 clients and 5 appointments a month. Part-time artists, we've got you covered. If you get busier, upgrade to Pro anytime.</p>
        ${discountLine(facts)}
        ${button(links.subscribe, 'Subscribe to PMU Forms')}`,
       links,

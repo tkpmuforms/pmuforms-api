@@ -73,7 +73,21 @@ describe('picking the plans', () => {
     expect(pickPlans(prices)).toEqual({
       monthly: { priceId: 'month', amount: 19.99, currency: 'usd' },
       yearly: { priceId: 'year', amount: 149.99, currency: 'usd' },
+      starter: null,
     });
+  });
+
+  it('offers Starter only when configured, and never as Pro monthly', () => {
+    const withStarter = [
+      ...prices,
+      price({ id: 'starter', unit_amount: 999, created: 99 }),
+    ];
+    // newest monthly price, but it's Starter: Pro monthly stays the same
+    expect(pickPlans(withStarter, { starter: 'starter' })).toMatchObject({
+      monthly: { priceId: 'month' },
+      starter: { priceId: 'starter', amount: 9.99 },
+    });
+    expect(pickPlans(withStarter, {}).starter).toBeNull();
   });
 
   it('uses the configured prices when set', () => {

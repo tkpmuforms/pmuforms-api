@@ -550,6 +550,7 @@ export class StripeService {
       const plans = pickPlans(prices.data, {
         monthly: this.config.get('STRIPE_MONTHLY_PRICE_ID'),
         yearly: this.config.get('STRIPE_YEARLY_PRICE_ID'),
+        starter: this.config.get('STRIPE_STARTER_PRICE_ID'),
       });
       this.plansCache = { at: Date.now(), plans };
       return plans;

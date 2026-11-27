@@ -36,8 +36,12 @@ export interface SubscriptionPlan {
 }
 
 export interface SubscriptionPlans {
+  /** Pro, monthly */
   monthly: SubscriptionPlan | null;
+  /** Pro, yearly */
   yearly: SubscriptionPlan | null;
+  /** Starter, monthly: 10 clients and 5 appointments a month */
+  starter: SubscriptionPlan | null;
 }
 
 const toPlan = (price: Stripe.Price): SubscriptionPlan => ({
@@ -47,12 +51,13 @@ const toPlan = (price: Stripe.Price): SubscriptionPlan => ({
 });
 
 /**
- * The monthly and yearly plans: the configured price ids when set, otherwise
- * the newest active USD price billed every month / every year.
+ * The Pro monthly and yearly plans: the configured price ids when set,
+ * otherwise the newest active USD price billed every month / every year.
+ * Starter only when its price id is configured, and never mistaken for Pro.
  */
 export function pickPlans(
   prices: Stripe.Price[],
-  configured: { monthly?: string; yearly?: string } = {},
+  configured: { monthly?: string; yearly?: string; starter?: string } = {},
 ): SubscriptionPlans {
   const usable = prices.filter(
     (p) =>
@@ -61,18 +66,23 @@ export function pickPlans(
       p.unit_amount != null &&
       p.recurring?.interval_count === 1,
   );
+  const proPrices = usable.filter((p) => p.id !== configured.starter);
   const pick = (interval: 'month' | 'year', id?: string) => {
     if (id) {
       const price = usable.find((p) => p.id === id);
       return price ? toPlan(price) : null;
     }
-    const newest = usable
+    const newest = proPrices
       .filter((p) => p.recurring?.interval === interval && p.currency === 'usd')
       .sort((a, b) => b.created - a.created)[0];
     return newest ? toPlan(newest) : null;
   };
+  const starter = configured.starter
+    ? usable.find((p) => p.id === configured.starter)
+    : undefined;
   return {
     monthly: pick('month', configured.monthly),
     yearly: pick('year', configured.yearly),
+    starter: starter ? toPlan(starter) : null,
   };
 }

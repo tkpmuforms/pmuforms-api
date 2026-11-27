@@ -98,6 +98,12 @@ describe('deleting an appointment', () => {
       unused, // customers
       unused, // services
       payments,
+      {
+        assertCanAddClient: async () => undefined,
+        assertCanAddAppointment: async () => undefined,
+        afterClientAdded: async () => undefined,
+        afterAppointmentAdded: async () => undefined,
+      } as never,
     );
   });
 

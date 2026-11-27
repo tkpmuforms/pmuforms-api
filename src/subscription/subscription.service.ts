@@ -339,9 +339,11 @@ export class SubscriptionService {
       );
     }
 
-    const stripeCustomerId = await this.getOrCreateStripeCustomerId(artistId);
-
     const { priceId, paymentMethodId, couponCode } = dto;
+    // only our own plans: Starter, Pro monthly or Pro yearly
+    await this.assertKnownPlan(priceId);
+
+    const stripeCustomerId = await this.getOrCreateStripeCustomerId(artistId);
 
     let promotion: { promotionCodeId: string; coupon: Stripe.Coupon } | null =
       null;
@@ -480,6 +482,15 @@ export class SubscriptionService {
       );
     }
 
+    await this.assertKnownPlan(dto.newPriceId);
+    // Starter is for new subscriptions; Pro subscribers aren't offered it
+    const starterPriceId = this.configService.get('STRIPE_STARTER_PRICE_ID');
+    if (starterPriceId && dto.newPriceId === starterPriceId) {
+      throw new BadRequestException(
+        "Switching to Starter isn't available on an existing subscription. Contact support if you need help with your plan.",
+      );
+    }
+
     if (dto.paymentMethodId) {
       await this.stripeService.attachPaymentMethodToCustomer(
         dto.paymentMethodId,
@@ -580,6 +591,16 @@ export class SubscriptionService {
 
   async getPlans() {
     return await this.stripeService.getPlans();
+  }
+
+  private async assertKnownPlan(priceId: string) {
+    const plans = await this.stripeService.getPlans();
+    const known = [plans.monthly, plans.yearly, plans.starter]
+      .filter(Boolean)
+      .map((plan) => plan!.priceId);
+    if (!known.includes(priceId)) {
+      throw new BadRequestException('Choose one of the available plans.');
+    }
   }
 
   /**

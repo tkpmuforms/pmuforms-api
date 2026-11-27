@@ -86,6 +86,11 @@ describe('referral flow, end to end', () => {
     usablePromotionCode: jest.fn(),
     validateStripeCoupon: jest.fn(),
     createStripeSubscription: jest.fn(),
+    getPlans: jest.fn(async () => ({
+      monthly: { priceId: 'price_month', amount: 19.99, currency: 'usd' },
+      yearly: { priceId: 'price_year', amount: 149.99, currency: 'usd' },
+      starter: { priceId: 'price_starter', amount: 9.99, currency: 'usd' },
+    })),
     getSubscription: jest.fn(),
     creditCustomerBalance: jest.fn(),
   };

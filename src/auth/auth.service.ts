@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -23,6 +24,7 @@ import { OnboardingService } from 'src/growth/onboarding.service';
 import { ReferralsService } from 'src/growth/referrals.service';
 import { TeamService } from 'src/team/team.service';
 import { TeamMemberDocument } from 'src/database/schema';
+import { PlanLimitsService } from 'src/plans/plan-limits.service';
 
 @Injectable()
 export class AuthService {
@@ -38,6 +40,8 @@ export class AuthService {
     private referrals: ReferralsService,
     private onboarding: OnboardingService,
     private team: TeamService,
+    // optional so tests can build the service without it
+    @Optional() private planLimits?: PlanLimitsService,
   ) {}
 
   private async signToken(
@@ -235,6 +239,19 @@ export class AuthService {
     }
 
     if (artist) {
+      // Starter: a new client past the 10th is politely turned away, and
+      // the artist is emailed
+      const isNewClient = !(await this.relationshipModel.exists({
+        artistId: artist.userId,
+        customerId,
+      }));
+      if (isNewClient) {
+        await this.planLimits?.assertCanAddClient(artist, {
+          source: 'online',
+          clientName: name,
+          clientEmail: email,
+        });
+      }
       //create relationship
       try {
         const rel = await this.relationshipModel.findOneAndUpdate(
@@ -244,6 +261,7 @@ export class AuthService {
         );
 
         console.log('relationship upserted for customer:', rel.customerId);
+        if (isNewClient) void this.planLimits?.afterClientAdded(artist);
       } catch (err) {
         console.error('relationship upsert error:', err);
         throw err;

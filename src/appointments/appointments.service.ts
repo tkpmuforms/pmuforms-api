@@ -38,6 +38,7 @@ import { UtilsService } from 'src/utils/utils.service';
 import { AppConfigService } from 'src/config/config.service';
 import { FormLinkIssuer } from 'src/form-links/form-link-issuer.service';
 import { ClientNotesLogService } from 'src/client-messages/client-notes-log.service';
+import { AddSource, PlanLimitsService } from 'src/plans/plan-limits.service';
 
 @Injectable()
 export class AppointmentsService {
@@ -65,6 +66,7 @@ export class AppointmentsService {
     private serviceModel: Model<ServiceDocument>,
     @InjectModel('payment-requests')
     private paymentRequestModel: Model<PaymentRequestDocument>,
+    private readonly planLimits: PlanLimitsService,
   ) {}
 
   private checkAppointmentAuthorization(
@@ -149,6 +151,9 @@ export class AppointmentsService {
       timeZone?: string;
       // who booked it: the owner or a team member
       createdBy?: ActorRef;
+      // for the Starter limit: the artist in the app, a Square import, or
+      // the client booking online (default: the artist)
+      limitSource?: AddSource;
     },
   ) {
     // check if artist and customer have relationship
@@ -187,6 +192,26 @@ export class AppointmentsService {
     if (appointmentDate < DateTime.now().minus({ day: 1 }).toJSDate()) {
       throw new BadRequestException(`Appointment can not be before today`);
     }
+
+    // Starter: 5 appointments a month
+    const limitSource = options?.limitSource ?? 'artist';
+    const client =
+      limitSource === 'artist'
+        ? null
+        : await this.customerModel
+            .findOne({ id: customerId })
+            .select('name email info.client_name')
+            .lean<{
+              name?: string;
+              email?: string;
+              info?: { client_name?: string };
+            }>();
+    await this.planLimits.assertCanAddAppointment(artist, appointmentDate, {
+      source: limitSource,
+      timeZone: options?.timeZone,
+      clientName: client?.info?.client_name ?? client?.name,
+      clientEmail: client?.email,
+    });
 
     // removing duplicates from services array
     const servicesSet = new Set(services);
@@ -231,6 +256,12 @@ export class AppointmentsService {
 
     appointment.formsToFillCount = forms.length;
     await appointment.save();
+
+    void this.planLimits.afterAppointmentAdded(
+      artist,
+      appointmentDate,
+      options?.timeZone,
+    );
 
     if (options?.notifyCustomer) {
       this.notifyCustomerOfAppointment(appointment).catch((error) =>

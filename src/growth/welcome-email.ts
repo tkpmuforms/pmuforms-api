@@ -9,6 +9,11 @@ import { escapeHtml } from 'src/utils/html';
  */
 export const MONTHLY_PRICE_CENTS = 1999;
 export const YEARLY_PRICE_CENTS = 14999;
+/** Starter: everything, for up to 10 clients and 5 appointments a month */
+export const STARTER_PRICE_CENTS = 999;
+
+/** One sentence on the two plans, for the welcome and onboarding emails. */
+export const PLANS_SENTENCE = `<strong>Part-time? Starter is $9.99 a month</strong> with every feature, for up to 10 clients and 5 appointments a month. We've got you covered. Busier? <strong>Pro is $19.99 a month</strong> (or $149.99 a year) with no limits.`;
 
 export interface WelcomeOffer {
   /** referral: a fellow artist invited them; code: a Stripe promotion code */
@@ -198,12 +203,12 @@ const offerBox = (offer: WelcomeOffer) => {
 };
 
 const priceCard = (label: string, price: string, per: string, note: string) => `
-  <td valign="top" width="50%" style="padding:0 6px;">
+  <td valign="top" width="33%" style="padding:0 4px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;border:1px solid #e7dcea;border-radius:12px;">
       <tr>
         <td align="center" style="padding:16px 10px;${FONT}">
           <p style="margin:0 0 4px 0;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${MUTED};">${label}</p>
-          <p style="margin:0;font-size:26px;line-height:1.2;font-weight:700;color:${INK};">${price}</p>
+          <p style="margin:0;font-size:22px;line-height:1.2;font-weight:700;color:${INK};">${price}</p>
           <p style="margin:0;font-size:13px;line-height:1.4;color:${MUTED};">${per}</p>
           <p style="margin:6px 0 0 0;font-size:13px;line-height:1.4;color:${PURPLE};font-weight:700;">${note}</p>
         </td>
@@ -295,10 +300,12 @@ export function renderWelcomeEmail(
             <td style="padding:0 26px 22px 26px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  ${priceCard('Monthly', money(MONTHLY_PRICE_CENTS), 'per month', free ? 'First month free' : 'Pay as you go')}
-                  ${priceCard('Yearly', money(YEARLY_PRICE_CENTS), 'per year', `${money(yearlyPerMonth)}/month, save ${savePercent}%`)}
+                  ${priceCard('Starter', money(STARTER_PRICE_CENTS), 'per month', free ? 'First month free' : 'For part-timers')}
+                  ${priceCard('Pro monthly', money(MONTHLY_PRICE_CENTS), 'per month', free ? 'First month free' : 'No limits')}
+                  ${priceCard('Pro yearly', money(YEARLY_PRICE_CENTS), 'per year', `${money(yearlyPerMonth)}/month, save ${savePercent}%`)}
                 </tr>
               </table>
+              <p style="margin:12px 6px 0 6px;${FONT}font-size:14px;line-height:1.5;color:${MUTED};text-align:center;">Starter has every feature, for up to 10 clients and 5 appointments a month. Pro has no limits.</p>
             </td>
           </tr>
           <tr>
