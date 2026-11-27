@@ -226,6 +226,29 @@ export class TeamService {
     };
   }
 
+  /**
+   * The latest invite for this email that ran out before they signed in:
+   * whose team it was, so they can ask for a new one.
+   */
+  async expiredInviteFor(rawEmail: unknown) {
+    const email = normalizeEmail(rawEmail);
+    if (!email) return null;
+    const invite = await this.members
+      .findOne({
+        email,
+        status: TeamMemberStatus.INVITED,
+        inviteExpiresAt: { $lte: new Date() },
+      })
+      .sort({ invitedAt: -1 });
+    if (!invite) return null;
+    const owner = await this.users.findOne({ userId: invite.ownerId });
+    if (!owner) return null;
+    return {
+      businessName: owner.businessName ?? '',
+      ownerName: this.ownerName(owner) || owner.businessName || '',
+    };
+  }
+
   /** The team this person signs in to, if they're on one. */
   activeMembershipFor(uid: string) {
     return this.members.findOne({

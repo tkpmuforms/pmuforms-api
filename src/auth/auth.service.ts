@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -81,7 +82,12 @@ export class AuthService {
    */
   async createUser(
     accessToken: string,
-    signup: { attribution?: unknown; platform?: unknown } = {},
+    signup: {
+      attribution?: unknown;
+      platform?: unknown;
+      /** from "Joining a team?": never create a business on this path */
+      joinTeam?: boolean;
+    } = {},
   ) {
     const auth = await this.firebaseService.verifyIdToken(accessToken);
 
@@ -100,6 +106,25 @@ export class AuthService {
         (await this.team.activeMembershipFor(artistId)) ??
         (await this.team.claimInvite(artistId, email));
       if (membership) return this.signInMember(membership);
+
+      // an invite that ran out: a new business here would be a mistake
+      const expired = await this.team.expiredInviteFor(email);
+      if (expired) {
+        const team = expired.businessName
+          ? `${expired.businessName}'s team`
+          : 'the team';
+        throw new ForbiddenException(
+          `Your invite to ${team} has expired. Ask ${expired.ownerName || 'the account owner'} to send you a new one, then sign in again.`,
+        );
+      }
+    }
+
+    if (signup.joinTeam) {
+      throw new ForbiddenException(
+        artist
+          ? `${email} already has its own PMU Forms account, so it can't join a team. Sign in with the email address your invite was sent to.`
+          : `There's no team invite for ${email ?? 'this account'}. Sign in with the email address your invite was sent to.`,
+      );
     }
 
     if (!artist) {

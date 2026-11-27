@@ -369,4 +369,77 @@ describe('team members', () => {
     expect(fresh.userCreated).toBe(true);
     expect(fresh.artist.userId).toBe('uid-new');
   });
+
+  describe('signing in to join a team', () => {
+    let firebaseUser: { uid: string; email: string; email_verified: boolean };
+    const signInAs = (uid: string, email: string) => {
+      firebaseUser = { uid, email, email_verified: true };
+    };
+    const makeAuth = () =>
+      new AuthService(
+        users,
+        customers,
+        {} as never,
+        jwt,
+        config as never,
+        { verifyIdToken: async () => firebaseUser } as never,
+        { generateBusinessUri: async () => `biz-${Date.now()}` } as never,
+        { attachReferrer: async () => undefined } as never,
+        { sendWelcome: async () => undefined } as never,
+        team,
+      );
+
+    it('never starts a business for an email with no invite', async () => {
+      signInAs('uid-wrong', 'wrong@gmail.com');
+      await expect(
+        makeAuth().createUser('firebase-token', { joinTeam: true }),
+      ).rejects.toThrow(
+        "There's no team invite for wrong@gmail.com. Sign in with the email address your invite was sent to.",
+      );
+      expect(await users.exists({ userId: 'uid-wrong' })).toBeNull();
+    });
+
+    it('turns away an email that has a business of its own', async () => {
+      const owner = await newOwner();
+      signInAs(owner.userId, owner.email);
+      await expect(
+        makeAuth().createUser('firebase-token', { joinTeam: true }),
+      ).rejects.toThrow(/already has its own PMU Forms account/);
+    });
+
+    it('joins with the invited email', async () => {
+      const owner = await newOwner();
+      await team.invite(owner, 'joiner@ink.com');
+      signInAs('uid-joiner', 'joiner@ink.com');
+      const res = await makeAuth().createUser('firebase-token', {
+        joinTeam: true,
+      });
+      expect(res.artist.userId).toBe(owner.userId);
+      expect(res.userCreated).toBe(false);
+    });
+
+    it('says to ask for a new invite when it ran out, on any sign-in', async () => {
+      const owner = await newOwner();
+      const invite = await team.invite(owner, 'late@ink.com');
+      await members.updateOne(
+        { id: invite.id },
+        { inviteExpiresAt: new Date(Date.now() - 1000) },
+      );
+      signInAs('uid-late', 'late@ink.com');
+
+      for (const signup of [{ joinTeam: true }, {}]) {
+        await expect(
+          makeAuth().createUser('firebase-token', signup),
+        ).rejects.toThrow(
+          `Your invite to ${owner.businessName}'s team has expired. Ask Tia Kane to send you a new one, then sign in again.`,
+        );
+      }
+      expect(await users.exists({ userId: 'uid-late' })).toBeNull();
+
+      // a new invite works
+      await team.resend(owner, invite.id);
+      const res = await makeAuth().createUser('firebase-token');
+      expect(res.artist.userId).toBe(owner.userId);
+    });
+  });
 });

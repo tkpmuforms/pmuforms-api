@@ -47,6 +47,7 @@ export class AuthController {
     const user = await this.authService.createUser(userDto.accessToken, {
       attribution: userDto.attribution,
       platform: userDto.platform,
+      joinTeam: userDto.joinTeam,
     });
     return user;
   }

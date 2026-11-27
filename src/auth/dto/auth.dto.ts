@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsIn,
   IsNotEmpty,
   IsObject,
@@ -29,6 +30,11 @@ export class CreateArtistDto {
   @IsOptional()
   @IsIn(['web', 'ios', 'android'])
   platform?: string;
+
+  /** signing in to join a team: never start a business of their own */
+  @IsOptional()
+  @IsBoolean()
+  joinTeam?: boolean;
 }
 
 export class SwitchCustomerAuthContextDto {
