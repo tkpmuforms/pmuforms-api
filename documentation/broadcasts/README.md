@@ -34,3 +34,27 @@ comment in the file.
 - **Button:** `https://artist.pmuforms.com/profile/payment`
 
 No holiday code in this one: the code is for new subscribers.
+
+## trainers-referral.html and trainers-referral-followup.html
+
+- **Audience:** PMU academies and trainers (cold list). Most won't have a PMU Forms account yet.
+- **Goal:** trainers create a free account and share their referral link with students.
+- **Email 1 subject:** A free first month for your PMU students
+  - Alternatives to A/B test: "Helping your graduates start like pros" / "For your students: forms, aftercare and client records from day one"
+- **Email 1 preview text:** Your students get their first month free with your link, and you earn $19.99 for each one.
+- **Email 2 (follow-up):** send 4–5 days later to anyone who didn't click. It's deliberately plain, like a personal note.
+  - **Subject:** Re: your students' first month
+  - **Preview text:** Quick follow-up, plus a free handout with your code.
+- **Button / link:** `https://artist.pmuforms.com/refer` (sign up or log in, then Refer & Earn).
+- Replace `[Your name]` and `[Company mailing address]` before sending.
+
+Referral facts the copy relies on (API config `REFERRAL_REWARD_CENTS` = 1999,
+`REFERRAL_MAX_REWARDS_PER_YEAR` = 12): students get $19.99 off their first web
+payment (a free first month on Starter or Pro); the trainer gets $19.99 Stripe
+credit each time a referred student first pays, up to 12 a year; the credit is
+used on the trainer's own web subscription and waits until they subscribe. If
+either setting changes, update both emails.
+
+Sending tips for a cold list of ~111: send from a real person's name, in two
+or three small batches rather than all at once, and reply to every response
+by hand. Brevo's "Code your own" editor keeps the layout as written.
