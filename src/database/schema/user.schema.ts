@@ -99,8 +99,13 @@ class User {
   @Prop({ type: [Service], default: [] })
   services: Service[];
 
+  /** @deprecated one phone only; kept so older records still get pushes. Use fcmTokens. */
   @Prop()
   fcmToken?: string;
+
+  /** push tokens for every phone the owner is logged in on */
+  @Prop({ type: [String], default: [] })
+  fcmTokens: string[];
 
   @Prop()
   signature_url?: string;

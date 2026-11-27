@@ -154,6 +154,19 @@ export class UsersService {
     return artist;
   }
 
+  /** A phone can only belong to one account: whoever logged in on it last. */
+  async forgetFcmToken(fcmToken: string, exceptArtistId?: string) {
+    const others = exceptArtistId ? { userId: { $ne: exceptArtistId } } : {};
+    await this.userModel.updateMany(
+      { ...others, fcmTokens: fcmToken },
+      { $pull: { fcmTokens: fcmToken } },
+    );
+    await this.userModel.updateMany(
+      { ...others, fcmToken },
+      { $unset: { fcmToken: 1 } },
+    );
+  }
+
   async updateFcmToken(artistId: string, fcmToken: string) {
     const artist = await this.userModel.findOne({ userId: artistId });
 
@@ -161,7 +174,18 @@ export class UsersService {
       throw new NotFoundException(`artist with id ${artistId} not found`);
     }
 
-    artist.fcmToken = fcmToken;
+    await this.forgetFcmToken(fcmToken, artistId);
+
+    // newest first, moving the old single token over; a handful of phones
+    // is plenty, and dead ones are dropped when a send fails
+    artist.fcmTokens = [
+      ...new Set(
+        [fcmToken, ...(artist.fcmTokens ?? []), artist.fcmToken].filter(
+          (t): t is string => !!t,
+        ),
+      ),
+    ].slice(0, 10);
+    artist.fcmToken = undefined;
     await artist.save();
 
     return artist;
@@ -181,13 +205,13 @@ export class UsersService {
   }
 
   async testPushNotification(artist: UserDocument, dto: any) {
-    if (!artist.fcmToken) {
+    if (!artist.fcmTokens?.length && !artist.fcmToken) {
       return { message: 'fcm token not found' };
     }
     await this.utilsService.sendPushNotification({
+      artist,
       title: dto.title,
       body: dto.body,
-      fcmToken: artist.fcmToken,
     });
 
     return { message: 'success' };

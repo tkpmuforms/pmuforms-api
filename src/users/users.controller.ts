@@ -84,15 +84,26 @@ export class UsersController {
     @Body() dto: UpdateFcmTokenDto,
     @GetActor() actor?: Actor,
   ) {
-    // push notifications go to the owner's phone; a team member's phone
-    // mustn't replace it
-    if (actor?.role === 'member') return { artist };
+    // push notifications go to the owner's phones; a team member's phone
+    // isn't added, and stops getting the pushes of whoever used it before
+    if (actor?.role === 'member') {
+      await this.usersService.forgetFcmToken(dto.fcmToken);
+      return { artist };
+    }
     const artistDoc = await this.usersService.updateFcmToken(
       artist.userId,
       dto.fcmToken,
     );
 
     return { artist: artistDoc };
+  }
+
+  /** On log out: this phone stops getting the account's pushes. */
+  @Roles(UserRole.ARTIST)
+  @Patch('/remove-fcm-token')
+  async removeFcmToken(@Body() dto: UpdateFcmTokenDto) {
+    await this.usersService.forgetFcmToken(dto.fcmToken);
+    return { message: 'ok' };
   }
 
   @Get('/search')

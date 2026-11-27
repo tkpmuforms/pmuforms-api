@@ -108,11 +108,40 @@ export class UtilsService {
     });
   }
 
+  /** Push to every phone the artist (owner) is logged in on. */
   async sendPushNotification(params: {
-    fcmToken: string;
+    artist: UserDocument | null | undefined;
     title: string;
     body: string;
+    /** read by the app to open the right screen when the push is tapped */
+    data?: Record<string, string>;
   }) {
-    await this.firebaseService.sendPushNotification(params);
+    const { artist, title, body, data } = params;
+    if (!artist) return;
+    const tokens = [
+      ...new Set(
+        [...(artist.fcmTokens ?? []), artist.fcmToken].filter(
+          (t): t is string => !!t,
+        ),
+      ),
+    ];
+    if (!tokens.length) return;
+
+    const dead = await this.firebaseService.sendPushNotification({
+      tokens,
+      title,
+      body,
+      data,
+    });
+    if (!dead.length) return;
+    await this.userModel.updateOne(
+      { _id: artist._id },
+      {
+        $pull: { fcmTokens: { $in: dead } },
+        ...(artist.fcmToken && dead.includes(artist.fcmToken)
+          ? { $unset: { fcmToken: 1 } }
+          : {}),
+      },
+    );
   }
 }

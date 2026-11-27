@@ -52,23 +52,45 @@ export class FirebaseService {
     }
   }
 
+  /**
+   * Sends one push to each token. Returns the tokens Firebase says are dead
+   * (app uninstalled, token rotated) so the caller can forget them.
+   */
   async sendPushNotification(params: {
+    tokens: string[];
     title: string;
     body: string;
-    fcmToken?: string;
-  }) {
+    data?: Record<string, string>;
+  }): Promise<string[]> {
+    const { tokens, title, body, data } = params;
+    if (!tokens.length) return [];
     try {
-      const { title, body, fcmToken } = params;
-      if (!fcmToken) {
-        return;
-      }
-      const message = {
+      const res = await getMessaging().sendEachForMulticast({
+        tokens,
         notification: { title, body },
-        token: fcmToken,
-      };
-      await getMessaging().send(message);
-    } catch {
-      console.error('Failed to send push notification');
+        data,
+        apns: { payload: { aps: { sound: 'default' } } },
+        android: { priority: 'high' },
+      });
+      const dead: string[] = [];
+      res.responses.forEach((r, i) => {
+        if (r.success) return;
+        const code = r.error?.code;
+        if (
+          code === 'messaging/registration-token-not-registered' ||
+          code === 'messaging/invalid-registration-token'
+        ) {
+          dead.push(tokens[i]);
+        } else {
+          console.error('Push notification failed', { code });
+        }
+      });
+      return dead;
+    } catch (error) {
+      console.error('Failed to send push notification', {
+        code: (error as { code?: string })?.code,
+      });
+      return [];
     }
   }
 

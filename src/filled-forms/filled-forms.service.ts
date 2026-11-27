@@ -237,7 +237,12 @@ export class FilledFormsService {
       .sendPushNotification({
         title: 'New Appointment Form Submitted!',
         body: `Your client has completed their appointment forms for their upcoming service. Review their details and get ready to create something amazing!`,
-        fcmToken: appointmentDoc.artist.fcmToken,
+        artist: appointmentDoc.artist,
+        data: {
+          type: 'forms_submitted',
+          customerId: String(appointmentDoc.customerId ?? ''),
+          appointmentId: String(appointmentDoc.id ?? ''),
+        },
       })
       .catch((error) =>
         console.error('Unable to send push notification', { error }),

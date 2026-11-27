@@ -677,15 +677,18 @@ export class ClientMessagesService {
       ? `${appUrl}/clients/${encodeURIComponent(appointment.customerId)}/notes`
       : '';
 
-    if (artist.fcmToken) {
-      await this.utilsService
-        .sendPushNotification({
-          fcmToken: artist.fcmToken,
-          title: 'New healing photo',
-          body: `${clientName} sent a photo of how their healing is going.`,
-        })
-        .catch(() => undefined);
-    }
+    // the email doesn't wait on the push
+    void this.utilsService
+      .sendPushNotification({
+        artist,
+        title: 'New healing photo',
+        body: `${clientName} sent a photo of how their healing is going.`,
+        data: {
+          type: 'healing_photo',
+          customerId: String(appointment.customerId ?? ''),
+        },
+      })
+      .catch(() => undefined);
 
     await this.utilsService.sendEmail({
       to: artist.email,
