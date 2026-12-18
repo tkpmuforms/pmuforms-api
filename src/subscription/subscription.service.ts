@@ -14,10 +14,10 @@ import {
 } from './subscription.types';
 import axios from 'axios';
 import { AppConfigService } from 'src/config/config.service';
-import { DateTime } from 'luxon';
 import { UtilsService } from 'src/utils/utils.service';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { RevenueCatSubcriptionEvent } from './subscription.event';
+import { appStoreStatusFrom, isOurRevenueCatApp } from './app-store-status';
 import { StripeService } from 'src/stripe/stripe.service';
 import {
   CreateStripeSubscriptionDto,
@@ -26,7 +26,6 @@ import {
   DetachStripePaymentMethodDto,
 } from './dto';
 import { StripeWebhookService } from './stripe-webhook/stripe-webhook.service';
-import { SubscriptionPlan } from 'src/enums';
 import Stripe from 'stripe';
 import { normalizeReferralCode } from 'src/growth/attribution';
 import { promotionCodeProblem } from 'src/stripe/promo-codes';
@@ -63,37 +62,22 @@ export class SubscriptionService {
 
   private async updateSubscriptionStatus(userId: string) {
     const { subscriber } = await this.getUserSubcriptionInfo(userId);
-    let isActive = false;
 
-    const sandboxAllowed = this.configService.get('NODE_ENV') !== 'production';
+    // App Review buys in the sandbox against production, so production can
+    // be told to honour sandbox purchases with REVENUECAT_ALLOW_SANDBOX=true
+    const sandboxAllowed =
+      this.configService.get('NODE_ENV') !== 'production' ||
+      this.configService.get('REVENUECAT_ALLOW_SANDBOX') === 'true';
 
-    let subscription: string | undefined;
-    if (subscriber.entitlements?.pro) {
-      subscription = subscriber.entitlements.pro.product_identifier;
-      const isSandbox = subscriber.subscriptions[subscription]?.is_sandbox;
-
-      if (isSandbox && !sandboxAllowed) {
-        isActive = false;
-      } else {
-        isActive ||=
-          DateTime.fromISO(subscriber.entitlements.pro.expires_date) >
-          DateTime.now();
-      }
-    }
-
-    let currentSubscriptionPlan = SubscriptionPlan.NONE;
-    if (subscription === 'monthly_full_access') {
-      currentSubscriptionPlan = SubscriptionPlan.MONTHLY_FULL_ACCESS;
-    } else if (subscription === 'pmu.forms.yearly') {
-      currentSubscriptionPlan = SubscriptionPlan.MONTHLY_FULL_ACCESS;
-    }
+    const status = appStoreStatusFrom(subscriber, { sandboxAllowed });
 
     await this.userModel.updateOne(
       { userId },
       {
-        appStorePurchaseActive: isActive,
+        appStorePurchaseActive: status.active,
+        appStoreProductId: status.productId,
         subscriptionLastVerifiedDate: new Date(),
-        currentSubscriptionPlan,
+        currentSubscriptionPlan: status.currentSubscriptionPlan,
       },
     );
   }
@@ -165,7 +149,9 @@ export class SubscriptionService {
 
     const { app_user_id: userId, app_id } = webhookPayload.event;
 
-    if (app_id !== this.configService.get('REVENUECAT_APP_ID')) {
+    if (
+      !isOurRevenueCatApp(app_id, this.configService.get('REVENUECAT_APP_ID'))
+    ) {
       return { message: 'done' };
     }
 

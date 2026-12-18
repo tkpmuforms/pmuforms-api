@@ -61,13 +61,12 @@ export interface Subscriber {
   subscriptions: Subscriptions;
 }
 
-export interface Entitlements {
-  pro: ProCat;
-}
+/** keyed by the entitlement's name in RevenueCat, e.g. "pro" */
+export type Entitlements = Record<string, ProCat>;
 
 export interface ProCat {
-  expires_date: null;
-  grace_period_expires_date: null;
+  expires_date: string | null;
+  grace_period_expires_date: string | null;
   product_identifier: string;
   purchase_date: Date;
 }
@@ -85,10 +84,8 @@ export interface Onetime {
 
 // export interface OtherPurchases {}
 
-export interface Subscriptions {
-  monthly_full_access: Subcription;
-  'pmu.forms.yearly': Subcription;
-}
+/** keyed by the store's product id */
+export type Subscriptions = Record<string, Subcription>;
 
 export interface Subcription {
   auto_resume_date: null;
@@ -100,7 +97,7 @@ export interface Subcription {
   ownership_type: string;
   period_type: string;
   purchase_date: Date;
-  refunded_at: null;
+  refunded_at: Date | string | null;
   store: string;
   store_transaction_id: string;
   unsubscribe_detected_at: Date | null;
