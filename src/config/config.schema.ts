@@ -54,7 +54,10 @@ export const configSchema = z.object({
   // defaults to <project_id>.appspot.com from the service account
   FIREBASE_STORAGE_BUCKET: z.string().optional(),
 
+  /** the RevenueCat app ids whose webhooks we act on, separated by commas */
   REVENUECAT_APP_ID: z.string(),
+  /** "true" lets sandbox purchases unlock production (App Review buys in the sandbox) */
+  REVENUECAT_ALLOW_SANDBOX: z.string().optional(),
   REVENUECAT_API_KEY: z.string(),
   REVENUECAT_WEBHOOK_SECRET: z.string(),
 

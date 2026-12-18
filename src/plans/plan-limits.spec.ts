@@ -116,6 +116,50 @@ describe('Starter plan limits', () => {
     );
   });
 
+  it('knows the plan from the App Store product', () => {
+    const starter = 'com.pmuforms.mobile.starter_monthly';
+    expect(
+      planFor({ appStorePurchaseActive: true, appStoreProductId: starter }),
+    ).toBe('starter');
+    for (const pro of [
+      'com.pmuforms.mobile.monthly',
+      'com.pmuforms.mobile.yearly',
+      'monthly_full_access',
+      'pmu.forms.yearly',
+    ]) {
+      expect(
+        planFor({ appStorePurchaseActive: true, appStoreProductId: pro }),
+      ).toBe('pro');
+    }
+    // an expired App Store Starter is no plan
+    expect(
+      planFor({ appStorePurchaseActive: false, appStoreProductId: starter }),
+    ).toBe('none');
+    // paying both ways: the better plan wins
+    expect(
+      planFor(
+        {
+          appStorePurchaseActive: true,
+          appStoreProductId: starter,
+          stripeSubscriptionActive: true,
+          activeStripePriceId: PRO,
+        },
+        STARTER,
+      ),
+    ).toBe('pro');
+    expect(
+      planFor(
+        {
+          appStorePurchaseActive: true,
+          appStoreProductId: 'com.pmuforms.mobile.yearly',
+          stripeSubscriptionActive: true,
+          activeStripePriceId: STARTER,
+        },
+        STARTER,
+      ),
+    ).toBe('pro');
+  });
+
   it('knows the plan from the Stripe price', () => {
     expect(
       planFor(
@@ -135,7 +179,7 @@ describe('Starter plan limits', () => {
         STARTER,
       ),
     ).toBe('none');
-    // App Store subscribers are Pro; without a Starter price nobody is Starter
+    // older App Store products are Pro; without a Starter price nobody is Starter
     expect(
       planFor(
         { appStorePurchaseActive: true, activeStripePriceId: STARTER },

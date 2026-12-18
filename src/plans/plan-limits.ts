@@ -25,22 +25,41 @@ export interface PlanArtist {
   stripeSubscriptionActive?: boolean;
   appStorePurchaseActive?: boolean;
   activeStripePriceId?: string | null;
+  /** the live App Store product, set from RevenueCat */
+  appStoreProductId?: string | null;
 }
 
+/** App Store products that are the Starter plan; every other one is Pro. */
+export const APP_STORE_STARTER_PRODUCT_IDS = [
+  'com.pmuforms.mobile.starter_monthly',
+];
+
+export const isAppStoreStarterProduct = (productId?: string | null) =>
+  !!productId && APP_STORE_STARTER_PRODUCT_IDS.includes(productId);
+
 /**
- * Which plan an artist is on. Starter is the Starter Stripe price; any other
- * active subscription (other Stripe prices, the App Store) is Pro.
+ * Which plan an artist is on. Starter is the Starter Stripe price or the
+ * Starter App Store product; any other active subscription is Pro. An artist
+ * paying both ways gets the better of the two.
  */
 export const planFor = (
   artist: PlanArtist,
   starterPriceId?: string | null,
 ): PlanTier => {
-  if (artist.appStorePurchaseActive) return 'pro';
-  if (!artist.stripeSubscriptionActive) return 'none';
-  if (starterPriceId && artist.activeStripePriceId === starterPriceId) {
-    return 'starter';
-  }
-  return 'pro';
+  const fromStore: PlanTier = !artist.appStorePurchaseActive
+    ? 'none'
+    : isAppStoreStarterProduct(artist.appStoreProductId)
+      ? 'starter'
+      : 'pro';
+  const fromStripe: PlanTier = !artist.stripeSubscriptionActive
+    ? 'none'
+    : starterPriceId && artist.activeStripePriceId === starterPriceId
+      ? 'starter'
+      : 'pro';
+
+  if (fromStore === 'pro' || fromStripe === 'pro') return 'pro';
+  if (fromStore === 'starter' || fromStripe === 'starter') return 'starter';
+  return 'none';
 };
 
 /** the calendar month a date falls in, in the given time zone */

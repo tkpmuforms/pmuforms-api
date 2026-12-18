@@ -60,6 +60,10 @@ class User {
   @Prop({ default: false })
   appStorePurchaseActive: boolean;
 
+  /** the live App Store product from RevenueCat; tells Starter from Pro */
+  @Prop()
+  appStoreProductId?: string;
+
   @Prop({ type: Date })
   subscriptionLastVerifiedDate: Date;
 
